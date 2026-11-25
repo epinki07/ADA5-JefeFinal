@@ -17,3 +17,4 @@ firebase-debug.log*
 **/.kotlin/
 **/.wrangler/
 **/target/
+/supabase/.temp/

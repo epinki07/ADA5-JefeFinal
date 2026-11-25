@@ -22,6 +22,13 @@ class RecordingCatalogApi extends FakeCatalogApi {
   int? deletedId;
 
   @override
+  Future<Map<int, String>> getCategories() async => {
+    1: 'Frutas',
+    2: 'Lácteos',
+    3: 'Sin inventario',
+  };
+
+  @override
   Future<void> saveProduct(Map<String, dynamic> product, {int? id}) async {
     savedProduct = product;
     savedId = id;
@@ -117,12 +124,14 @@ void main() {
     },
   );
 
-  testWidgets('creates a product and refreshes the catalog', (tester) async {
+  testWidgets('creates a product in an empty category and refreshes', (
+    tester,
+  ) async {
     final added = {
       'productId': 3,
       'name': 'Pera',
-      'categoryId': 1,
-      'category': {'category': 'Frutas'},
+      'categoryId': 3,
+      'category': {'category': 'Sin inventario'},
       'price': 19.5,
       'stock': 4,
       'imageUrl': '',
@@ -143,7 +152,7 @@ void main() {
       find.widgetWithText(DropdownButtonFormField<int>, 'Categoría'),
     );
     await tester.pumpAndSettle();
-    await tester.tap(find.text('Frutas').last);
+    await tester.tap(find.text('Sin inventario'));
     await tester.pumpAndSettle();
     await tester.enterText(
       find.widgetWithText(TextFormField, 'Precio'),
@@ -155,7 +164,7 @@ void main() {
 
     expect(api.savedId, isNull);
     expect(api.savedProduct, containsPair('name', 'Pera'));
-    expect(api.savedProduct, containsPair('categoryId', 1));
+    expect(api.savedProduct, containsPair('categoryId', 3));
     expect(api.savedProduct, containsPair('price', 19.5));
     expect(api.calls, 2);
     expect(find.text('Pera'), findsOneWidget);

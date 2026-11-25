@@ -28,6 +28,7 @@ class _ProductsScreenState extends State<ProductsScreen> {
   int? _categoryId;
   bool _speechReady = false;
   bool _listening = false;
+  bool _loadingFormCategories = false;
 
   @override
   void initState() {
@@ -125,10 +126,12 @@ class _ProductsScreenState extends State<ProductsScreen> {
     Map<int, String> categories, [
     Map<String, dynamic>? product,
   ]) async {
-    if (categories.isEmpty) {
-      try {
-        categories = await _api.getCategories();
-      } catch (_) {
+    if (_loadingFormCategories) return;
+    _loadingFormCategories = true;
+    try {
+      categories = {...categories, ...await _api.getCategories()};
+    } catch (_) {
+      if (categories.isEmpty) {
         if (mounted) {
           ScaffoldMessenger.of(context).showSnackBar(
             const SnackBar(
@@ -138,6 +141,8 @@ class _ProductsScreenState extends State<ProductsScreen> {
         }
         return;
       }
+    } finally {
+      _loadingFormCategories = false;
     }
     if (!mounted) return;
     final saved = await Navigator.push<bool>(
@@ -385,7 +390,8 @@ class _ProductsScreenState extends State<ProductsScreen> {
                                                   ),
                                                   child: Image.network(
                                                     imageUrl,
-                                                    cacheHeight: thumbnailHeight,
+                                                    cacheHeight:
+                                                        thumbnailHeight,
                                                     fit: BoxFit.contain,
                                                     excludeFromSemantics: true,
                                                     errorBuilder: (_, _, _) =>
