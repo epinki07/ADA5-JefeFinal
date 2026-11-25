@@ -54,6 +54,10 @@ class _LoginScreenState extends State<LoginScreen> {
   // Login failures use one message without identifying a valid account.
   String? authError;
   bool _isLoading = false;
+  bool _isGoogleLoading = false;
+  Future<GoogleSignInAccount>? _nativeGoogleAttempt;
+
+  bool get _isAuthenticating => _isLoading || _isGoogleLoading;
 
   Future<void> _completeLogin() async {
     if (!mounted) return;
@@ -67,22 +71,35 @@ class _LoginScreenState extends State<LoginScreen> {
   }
 
   Future<void> _onGoogleLogin() async {
-    if (_isLoading) return;
+    if (_isAuthenticating) return;
+    FocusScope.of(context).unfocus();
     setState(() {
-      _isLoading = true;
+      _isGoogleLoading = true;
       authError = null;
     });
+    var stage = 'open account chooser';
     try {
       if (kIsWeb) {
         await FirebaseAuth.instance.signInWithPopup(GoogleAuthProvider());
       } else {
+        stage = 'initialize Google client';
         await (_googleInitialization ??= GoogleSignIn.instance.initialize(
           clientId: _googleIosClientId.isEmpty ? null : _googleIosClientId,
           serverClientId: _googleServerClientId.isEmpty
               ? null
               : _googleServerClientId,
-        ));
-        final googleUser = await GoogleSignIn.instance.authenticate();
+        )).timeout(const Duration(seconds: 15));
+        if (!mounted) return;
+
+        stage = 'select Google account';
+        // The native chooser can remain open after Dart stops waiting for it.
+        final attempt = _nativeGoogleAttempt ??= GoogleSignIn.instance
+            .authenticate()
+            .whenComplete(() => _nativeGoogleAttempt = null);
+        final googleUser = await attempt.timeout(const Duration(seconds: 90));
+        if (!mounted) return;
+
+        stage = 'sign in to Firebase';
         final googleAuth = googleUser.authentication;
         final credential = GoogleAuthProvider.credential(
           idToken: googleAuth.idToken,
@@ -90,21 +107,38 @@ class _LoginScreenState extends State<LoginScreen> {
         await FirebaseAuth.instance.signInWithCredential(credential);
       }
       await _completeLogin();
-    } catch (_) {
-      if (!mounted) return;
-      _trigFail?.fire();
-      setState(
-        () => authError =
-            'No se pudo iniciar sesión con Google. Inténtalo de nuevo.',
+    } on TimeoutException {
+      _showGoogleError(
+        'Google tardó demasiado. Revisa tu conexión o cierra y vuelve a abrir la app.',
+        stage,
+        'timeout',
       );
+    } on GoogleSignInException catch (error) {
+      if (error.code != GoogleSignInExceptionCode.canceled) {
+        _showGoogleError(_googleErrorMessage, stage, error.code.name);
+      }
+    } on FirebaseAuthException catch (error) {
+      _showGoogleError(_googleErrorMessage, stage, error.code);
+    } catch (error) {
+      _showGoogleError(_googleErrorMessage, stage, '${error.runtimeType}');
     } finally {
-      if (mounted) setState(() => _isLoading = false);
+      if (mounted) setState(() => _isGoogleLoading = false);
     }
+  }
+
+  static const _googleErrorMessage =
+      'No se pudo iniciar sesión con Google. Inténtalo de nuevo.';
+
+  void _showGoogleError(String message, String stage, String code) {
+    if (!kReleaseMode) debugPrint('ADA5 Google sign-in ($stage): $code');
+    if (!mounted) return;
+    _trigFail?.fire();
+    setState(() => authError = message);
   }
 
   //4.4 Acción al botón
   Future<void> _onLogin() async {
-    if (_isLoading) return;
+    if (_isAuthenticating) return;
     // De lo que escribió el usuario, quita los espacios en blanco
     final email = emailCtrl.text.trim();
     final pass = passwordCtrl.text;
@@ -275,7 +309,7 @@ class _LoginScreenState extends State<LoginScreen> {
                 Align(
                   alignment: Alignment.centerRight,
                   child: TextButton(
-                    onPressed: _isLoading
+                    onPressed: _isAuthenticating
                         ? null
                         : () => Navigator.push(
                             context,
@@ -293,7 +327,7 @@ class _LoginScreenState extends State<LoginScreen> {
                   shape: RoundedRectangleBorder(
                     borderRadius: BorderRadius.circular(12),
                   ),
-                  onPressed: _isLoading ? null : _onLogin,
+                  onPressed: _isAuthenticating ? null : _onLogin,
                   child: _isLoading
                       ? const CircularProgressIndicator(color: Colors.white)
                       : const Text(
@@ -304,9 +338,18 @@ class _LoginScreenState extends State<LoginScreen> {
                 const SizedBox(height: 10),
                 if (_canStartGoogleSignIn)
                   OutlinedButton.icon(
-                    onPressed: _isLoading ? null : _onGoogleLogin,
-                    icon: const Icon(Icons.account_circle),
-                    label: const Text('Continuar con Google'),
+                    onPressed: _isAuthenticating ? null : _onGoogleLogin,
+                    icon: _isGoogleLoading
+                        ? const SizedBox.square(
+                            dimension: 18,
+                            child: CircularProgressIndicator(strokeWidth: 2),
+                          )
+                        : const Icon(Icons.account_circle),
+                    label: Text(
+                      _isGoogleLoading
+                          ? 'Conectando con Google…'
+                          : 'Continuar con Google',
+                    ),
                   ),
                 if (authError != null) ...[
                   const SizedBox(height: 10),

@@ -1,5 +1,16 @@
 # Change log
 
+## 2026-11-25 — iPhone demonstration
+
+- Built and installed ADA5 in Profile mode on a physical iPhone and confirmed real Firebase password recovery.
+- Added visible Google sign-in progress and a time limit for an unresponsive native account chooser.
+
+## 2026-11-24 — Hito 2 catalog verification
+
+- Published the ten catalog photos in ADA5's public Supabase Storage bucket and added a PostgreSQL script to assign the public URLs.
+- Verified every anonymous image download and its matching Spring Boot response. Verified CRUD against PostgreSQL with the public image URLs.
+- Load categories from Spring Boot when opening the product form, including categories without active products.
+
 ## 2026-11-24 — Free hosting and iOS startup
 
 - Added a Free Render Blueprint with HTTPS and documented a dedicated Supabase PostgreSQL schema and photo bucket.

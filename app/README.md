@@ -36,6 +36,37 @@ From the product list, tap **Ventas**, then **Nueva venta**. Choose quantities a
 
 The local demo also runs with `flutter run --target lib/main_demo.dart` on an iOS simulator with Xcode. Use the same PostgreSQL, API, and Firebase Auth Emulator processes on the Mac. The simulator connects to the Mac on `127.0.0.1:8090` for the API and `localhost:9099` for authentication. See the [deployment guide](../docs/DEPLOYMENT.md#android-and-ios-builds) for production Firebase, signing, and TestFlight.
 
+For the Hito 2 demonstration on a physical iPhone, select a development
+team for **Runner** in Xcode and use the iOS Firebase settings prepared by
+`tool/configure_firebase_ios.py`. Trust the Mac on the iPhone and enable
+Developer Mode. Connect both devices to the same local network and start
+the demo API on the Mac's local-network address. Apply
+`backend/sql/catalog-images-supabase.sql` to PostgreSQL before opening the catalog.
+Set `ADA5_MAC_IP` to the Mac's local IP and `ADA5_IPHONE_ID` to the device ID
+shown by `xcrun devicectl list devices`.
+
+```sh
+flutter run -d "$ADA5_IPHONE_ID" \
+  --dart-define-from-file=firebase.ios.local.json \
+  "--dart-define=API_BASE_URL=http://$ADA5_MAC_IP:8090"
+```
+
+Allow local network access on the iPhone when prompted. Use the **Continuar
+con Google** button, then verify the catalog and profile on the device.
+
+Use a Profile build to open ADA5 from its icon during the demonstration:
+
+```sh
+flutter build ios --profile \
+  --dart-define-from-file=firebase.ios.local.json \
+  "--dart-define=API_BASE_URL=http://$ADA5_MAC_IP:8090"
+xcrun devicectl device install app --device "$ADA5_IPHONE_ID" build/ios/Profile-iphoneos/Runner.app
+```
+
+Flutter can also place the signed app in `build/ios/iphoneos/Runner.app`.
+If iOS requests verification, open **Settings → General → VPN & Device
+Management** on the iPhone and verify your development profile.
+
 ## Checks
 
 Run `flutter test` and `flutter analyze` from this directory. The real Firebase configuration is supplied at build time.
