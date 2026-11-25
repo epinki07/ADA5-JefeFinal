@@ -11,6 +11,20 @@ class ProductApi {
   final ApiClient _client;
   static const _configuredBaseUrl = String.fromEnvironment('API_BASE_URL');
   static final _bundledImage = RegExp(r'^/catalog-images/[0-9]{13}\.webp$');
+  static const _demoPhotoOrigin =
+      'https://zjolbagbvexaqsmaityn.supabase.co/storage/v1/object/public/productos/';
+  static const _demoPhotoNames = {
+    '7501000000011.webp',
+    '7501000000028.webp',
+    '7501000000035.webp',
+    '7501000000042.webp',
+    '7501000000059.webp',
+    '7501000000066.webp',
+    '7501000000073.webp',
+    '7501000000080.webp',
+    '7501000000097.webp',
+    '7501000000103.webp',
+  };
 
   String get baseUrl {
     if (_configuredBaseUrl.isNotEmpty) return _configuredBaseUrl;
@@ -21,6 +35,15 @@ class ProductApi {
   }
 
   static bool isBundledImage(String value) => _bundledImage.hasMatch(value);
+
+  static String? previewAsset(String value) {
+    final name = value.startsWith(_demoPhotoOrigin)
+        ? value.substring(_demoPhotoOrigin.length)
+        : isBundledImage(value)
+        ? value.substring('/catalog-images/'.length)
+        : '';
+    return _demoPhotoNames.contains(name) ? 'assets/catalog-demo/$name' : null;
+  }
 
   String imageUrl(String value) {
     return isBundledImage(value)

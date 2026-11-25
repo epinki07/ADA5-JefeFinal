@@ -4,6 +4,8 @@
 
 - Built and installed ADA5 in Profile mode on a physical iPhone and confirmed real Firebase password recovery.
 - Added visible Google sign-in progress and a time limit for an unresponsive native account chooser.
+- Removed the extra login wait, isolated the bear repaint, kept the catalog visible during refresh, and added local previews for the ten catalog photos.
+- Rendered sales rows on demand, updated the checkout total from quantity changes, and reduced stock-lock and history query work in Spring Boot.
 
 ## 2026-11-24 — Hito 2 catalog verification
 

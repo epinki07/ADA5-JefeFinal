@@ -11,5 +11,6 @@ spring:
     init:
       mode: never
   jpa:
+    show-sql: false
     hibernate:
       ddl-auto: update

@@ -7,6 +7,7 @@ import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMock
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.http.MediaType;
 import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.transaction.annotation.Transactional;
 
 import java.util.Map;
 import java.util.UUID;
@@ -81,6 +82,32 @@ class SaleEndpointTests {
                 .andExpect(status().isBadRequest());
         mvc.perform(get("/products/{id}", product))
                 .andExpect(jsonPath("$.stock").value(5));
+    }
+
+    @Test
+    @Transactional
+    void historyShowsTwentyNewestSalesPerPage() throws Exception {
+        int product = product("Historial paginado", 4, 25);
+        long firstId = 0;
+        long newestId = 0;
+        for (int i = 0; i < 21; i++) {
+            String body = mvc.perform(post("/sales").contentType(MediaType.APPLICATION_JSON)
+                            .content(order(UUID.randomUUID(), line(product, 1, "4.00"))))
+                    .andExpect(status().isCreated())
+                    .andReturn().getResponse().getContentAsString();
+            newestId = json.readTree(body).get("id").asLong();
+            if (i == 0) firstId = newestId;
+        }
+
+        mvc.perform(get("/sales"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.sales.length()").value(20))
+                .andExpect(jsonPath("$.sales[0].id").value(newestId))
+                .andExpect(jsonPath("$.hasNext").value(true));
+        mvc.perform(get("/sales").param("page", "1"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.sales[0].id").value(firstId))
+                .andExpect(jsonPath("$.hasNext").value(false));
     }
 
     private int product(String name, double price, int stock) throws Exception {

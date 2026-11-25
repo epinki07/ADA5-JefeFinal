@@ -27,6 +27,7 @@ class _SaleFormScreenState extends State<SaleFormScreen> {
   Map<String, Object>? _pendingOrder;
   String? _error;
   bool _saving = false;
+  int _totalCents = 0;
 
   @override
   void initState() {
@@ -47,6 +48,7 @@ class _SaleFormScreenState extends State<SaleFormScreen> {
     setState(() {
       _catalog = _loadProducts();
       _quantities.clear();
+      _totalCents = 0;
       _error = null;
     });
   }
@@ -106,8 +108,10 @@ class _SaleFormScreenState extends State<SaleFormScreen> {
     }
   }
 
-  void _changeQuantity(int id, int quantity) {
+  void _changeQuantity(_SaleProduct product, int quantity) {
     setState(() {
+      final id = product.id;
+      _totalCents += (quantity - (_quantities[id] ?? 0)) * product.cents;
       if (quantity == 0) {
         _quantities.remove(id);
       } else {
@@ -150,53 +154,63 @@ class _SaleFormScreenState extends State<SaleFormScreen> {
             }
 
             final locked = _pendingOrder != null;
-            final total = products.fold<int>(
-              0,
-              (sum, product) =>
-                  sum + product.cents * (_quantities[product.id] ?? 0),
-            );
-
             return Column(
               children: [
                 Expanded(
-                  child: ListView(
+                  child: CustomScrollView(
                     keyboardDismissBehavior:
                         ScrollViewKeyboardDismissBehavior.onDrag,
-                    padding: const EdgeInsets.fromLTRB(16, 8, 16, 12),
-                    children: [
-                      TextField(
-                        controller: _customer,
-                        enabled: !locked,
-                        textCapitalization: TextCapitalization.words,
-                        maxLength: 100,
-                        decoration: const InputDecoration(
-                          labelText: 'Cliente (opcional)',
-                          hintText: 'Público general',
+                    slivers: [
+                      SliverPadding(
+                        padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
+                        sliver: SliverToBoxAdapter(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              TextField(
+                                controller: _customer,
+                                enabled: !locked,
+                                textCapitalization: TextCapitalization.words,
+                                maxLength: 100,
+                                decoration: const InputDecoration(
+                                  labelText: 'Cliente (opcional)',
+                                  hintText: 'Público general',
+                                ),
+                              ),
+                              DropdownButtonFormField<SalePayment>(
+                                initialValue: _payment,
+                                decoration: const InputDecoration(
+                                  labelText: 'Forma de pago',
+                                ),
+                                items: [
+                                  for (final payment in SalePayment.values)
+                                    DropdownMenuItem(
+                                      value: payment,
+                                      child: Text(payment.label),
+                                    ),
+                                ],
+                                onChanged: locked
+                                    ? null
+                                    : (value) =>
+                                          setState(() => _payment = value!),
+                              ),
+                              const SizedBox(height: 20),
+                              Text(
+                                'Productos',
+                                style: Theme.of(context).textTheme.titleMedium,
+                              ),
+                            ],
+                          ),
                         ),
                       ),
-                      DropdownButtonFormField<SalePayment>(
-                        initialValue: _payment,
-                        decoration: const InputDecoration(
-                          labelText: 'Forma de pago',
+                      SliverPadding(
+                        padding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
+                        sliver: SliverList.builder(
+                          itemCount: products.length,
+                          itemBuilder: (context, index) =>
+                              _productRow(products[index], locked),
                         ),
-                        items: [
-                          for (final payment in SalePayment.values)
-                            DropdownMenuItem(
-                              value: payment,
-                              child: Text(payment.label),
-                            ),
-                        ],
-                        onChanged: locked
-                            ? null
-                            : (value) => setState(() => _payment = value!),
                       ),
-                      const SizedBox(height: 20),
-                      Text(
-                        'Productos',
-                        style: Theme.of(context).textTheme.titleMedium,
-                      ),
-                      for (final product in products)
-                        _productRow(product, locked),
                     ],
                   ),
                 ),
@@ -219,7 +233,7 @@ class _SaleFormScreenState extends State<SaleFormScreen> {
                           child: const Text('Actualizar productos'),
                         ),
                       Text(
-                        'Total estimado  \$${_decimal(total)} MXN',
+                        'Total estimado  \$${_decimal(_totalCents)} MXN',
                         style: Theme.of(context).textTheme.titleMedium,
                       ),
                       const SizedBox(height: 6),
@@ -264,7 +278,7 @@ class _SaleFormScreenState extends State<SaleFormScreen> {
           IconButton(
             tooltip: 'Quitar ${product.name}',
             onPressed: !locked && quantity > 0
-                ? () => _changeQuantity(product.id, quantity - 1)
+                ? () => _changeQuantity(product, quantity - 1)
                 : null,
             icon: const Icon(Icons.remove_circle_outline),
           ),
@@ -272,7 +286,7 @@ class _SaleFormScreenState extends State<SaleFormScreen> {
           IconButton(
             tooltip: 'Agregar ${product.name}',
             onPressed: canAdd
-                ? () => _changeQuantity(product.id, quantity + 1)
+                ? () => _changeQuantity(product, quantity + 1)
                 : null,
             icon: const Icon(Icons.add_circle_outline),
           ),

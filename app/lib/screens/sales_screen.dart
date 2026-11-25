@@ -6,10 +6,16 @@ import '../sales_api.dart';
 import 'sale_form_screen.dart';
 
 class SalesScreen extends StatefulWidget {
-  const SalesScreen({super.key, required this.products, required this.sales});
+  const SalesScreen({
+    super.key,
+    required this.products,
+    required this.sales,
+    this.onSaleRecorded,
+  });
 
   final ProductApi products;
   final SalesApi sales;
+  final VoidCallback? onSaleRecorded;
 
   @override
   State<SalesScreen> createState() => _SalesScreenState();
@@ -41,6 +47,7 @@ class _SalesScreenState extends State<SalesScreen> {
       ),
     );
     if (receipt == null || !mounted) return;
+    widget.onSaleRecorded?.call();
     _load(0);
     _openReceipt(receipt.summary.id, receipt);
   }
@@ -97,21 +104,13 @@ class _SalesScreenState extends State<SalesScreen> {
           if (history.sales.isEmpty) {
             return const Center(child: Text('Aún no hay ventas registradas.'));
           }
-          return ListView(
+          final showPagination = _page > 0 || history.hasNext;
+          return ListView.builder(
             padding: const EdgeInsets.symmetric(vertical: 12),
-            children: [
-              for (final sale in history.sales)
-                ListTile(
-                  leading: const Icon(Icons.receipt_long_outlined),
-                  title: Text('${sale.folio} · ${sale.customer}'),
-                  subtitle: Text(
-                    '${_date(sale.createdAt)} · ${sale.payment.label}',
-                  ),
-                  trailing: Text('\$${sale.total}'),
-                  onTap: () => _openReceipt(sale.id),
-                ),
-              if (_page > 0 || history.hasNext)
-                Row(
+            itemCount: history.sales.length + (showPagination ? 1 : 0),
+            itemBuilder: (context, index) {
+              if (index == history.sales.length) {
+                return Row(
                   mainAxisAlignment: MainAxisAlignment.center,
                   children: [
                     TextButton(
@@ -126,8 +125,19 @@ class _SalesScreenState extends State<SalesScreen> {
                       child: const Text('Siguiente'),
                     ),
                   ],
+                );
+              }
+              final sale = history.sales[index];
+              return ListTile(
+                leading: const Icon(Icons.receipt_long_outlined),
+                title: Text('${sale.folio} · ${sale.customer}'),
+                subtitle: Text(
+                  '${_date(sale.createdAt)} · ${sale.payment.label}',
                 ),
-            ],
+                trailing: Text('\$${sale.total}'),
+                onTap: () => _openReceipt(sale.id),
+              );
+            },
           );
         },
       ),

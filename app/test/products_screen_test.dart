@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:collection';
 
 import 'package:flutter/material.dart';
@@ -94,6 +95,38 @@ void main() {
     await tester.pumpAndSettle();
     expect(api.calls, 2);
     expect(find.text('Manzana'), findsOneWidget);
+  });
+
+  testWidgets('refresh keeps the current catalog and combines repeated taps', (
+    tester,
+  ) async {
+    final pending = Completer<List<Map<String, dynamic>>>();
+    final api = FakeCatalogApi()
+      ..results.add(() async => sampleProducts)
+      ..results.add(() => pending.future)
+      ..results.add(() async => sampleProducts.take(1).toList());
+    await tester.pumpWidget(MaterialApp(home: ProductsScreen(api: api)));
+    await tester.pumpAndSettle();
+
+    final refresh = find.byTooltip('Actualizar');
+    await tester.tap(refresh);
+    await tester.pump();
+    await tester.tap(refresh);
+    await tester.pump();
+    expect(api.calls, 2);
+    expect(find.text('Leche'), findsOneWidget);
+    expect(find.byType(LinearProgressIndicator), findsOneWidget);
+
+    pending.completeError(Exception('offline'));
+    await tester.pumpAndSettle();
+    expect(find.text('Se muestran los últimos datos.'), findsOneWidget);
+    expect(find.text('Leche'), findsOneWidget);
+
+    await tester.tap(find.text('Reintentar'));
+    await tester.pumpAndSettle();
+    expect(api.calls, 3);
+    expect(find.text('Manzana'), findsOneWidget);
+    expect(find.text('Leche'), findsNothing);
   });
 
   testWidgets(

@@ -59,11 +59,9 @@ class _LoginScreenState extends State<LoginScreen> {
 
   bool get _isAuthenticating => _isLoading || _isGoogleLoading;
 
-  Future<void> _completeLogin() async {
+  void _completeLogin() {
     if (!mounted) return;
     _trigSuccess?.fire();
-    await Future.delayed(const Duration(milliseconds: 400));
-    if (!mounted) return;
     Navigator.pushReplacement(
       context,
       MaterialPageRoute(builder: (_) => const ProductsScreen()),
@@ -106,7 +104,7 @@ class _LoginScreenState extends State<LoginScreen> {
         );
         await FirebaseAuth.instance.signInWithCredential(credential);
       }
-      await _completeLogin();
+      _completeLogin();
     } on TimeoutException {
       _showGoogleError(
         'Google tardó demasiado. Revisa tu conexión o cierra y vuelve a abrir la app.',
@@ -165,7 +163,7 @@ class _LoginScreenState extends State<LoginScreen> {
         email: email,
         password: pass,
       );
-      await _completeLogin();
+      _completeLogin();
     } on FirebaseAuthException {
       if (!mounted) return;
       setState(() {
@@ -217,23 +215,25 @@ class _LoginScreenState extends State<LoginScreen> {
                 SizedBox(
                   width: size.width,
                   height: 200,
-                  child: RiveAnimation.asset(
-                    "assets/login-bear-animation.riv",
-                    onInit: (artboard) {
-                      _controller = StateMachineController.fromArtboard(
-                        artboard,
-                        'Login Machine',
-                      );
-                      if (_controller == null) return;
+                  child: RepaintBoundary(
+                    child: RiveAnimation.asset(
+                      "assets/login-bear-animation.riv",
+                      onInit: (artboard) {
+                        _controller = StateMachineController.fromArtboard(
+                          artboard,
+                          'Login Machine',
+                        );
+                        if (_controller == null) return;
 
-                      artboard.addController(_controller!);
+                        artboard.addController(_controller!);
 
-                      _isChecking = _controller!.findSMI('isChecking');
-                      _isHandsUp = _controller!.findSMI('isHandsUp');
-                      _trigSuccess = _controller!.findSMI('trigSuccess');
-                      _trigFail = _controller!.findSMI('trigFail');
-                      _numLook = _controller!.findSMI('numLook');
-                    },
+                        _isChecking = _controller!.findSMI('isChecking');
+                        _isHandsUp = _controller!.findSMI('isHandsUp');
+                        _trigSuccess = _controller!.findSMI('trigSuccess');
+                        _trigFail = _controller!.findSMI('trigFail');
+                        _numLook = _controller!.findSMI('numLook');
+                      },
+                    ),
                   ),
                 ), //SizedBox
                 const SizedBox(height: 10),
@@ -368,7 +368,7 @@ class _LoginScreenState extends State<LoginScreen> {
                     children: [
                       const Text("¿No tienes cuenta?"),
                       TextButton(
-                        onPressed: _isLoading
+                        onPressed: _isAuthenticating
                             ? null
                             : () => Navigator.push(
                                 context,

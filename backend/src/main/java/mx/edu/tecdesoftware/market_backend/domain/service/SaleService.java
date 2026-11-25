@@ -3,10 +3,8 @@ package mx.edu.tecdesoftware.market_backend.domain.service;
 import com.fasterxml.jackson.annotation.JsonFormat;
 import mx.edu.tecdesoftware.market_backend.persistence.crud.ProductoCrudRepository;
 import mx.edu.tecdesoftware.market_backend.persistence.crud.SaleCrudRepository;
-import mx.edu.tecdesoftware.market_backend.persistence.entity.Producto;
 import mx.edu.tecdesoftware.market_backend.persistence.entity.Sale;
 import org.springframework.data.domain.PageRequest;
-import org.springframework.data.domain.Sort;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -40,10 +38,9 @@ public class SaleService {
         }
 
         // Lock rows in a consistent order so overlapping sales cannot oversell.
-        var selected = new ArrayList<Producto>();
-        for (int id : items.keySet()) {
-            selected.add(products.findForUpdate(id).orElseThrow(
-                    () -> conflict("Un producto ya no está disponible.")));
+        var selected = products.findAllForUpdate(items.keySet());
+        if (selected.size() != items.size()) {
+            throw conflict("Un producto ya no está disponible.");
         }
         existing = replay(order, items);
         if (existing.isPresent()) {
@@ -52,7 +49,7 @@ public class SaleService {
 
         var lines = new ArrayList<Sale.Line>();
         BigDecimal total = BigDecimal.ZERO.setScale(2);
-        for (Producto product : selected) {
+        for (var product : selected) {
             int id = product.getIdProducto();
             Item item = items.get(id);
             int quantity = item.quantity();
@@ -106,7 +103,7 @@ public class SaleService {
         if (page < 0 || page > 1_000_000) {
             throw new IllegalArgumentException("Página inválida.");
         }
-        var result = sales.findAll(PageRequest.of(page, 20, Sort.by(Sort.Direction.DESC, "id")));
+        var result = sales.findAllByOrderByIdDesc(PageRequest.of(page, 20));
         return new History(result.stream().map(Summary::from).toList(), result.hasNext());
     }
 

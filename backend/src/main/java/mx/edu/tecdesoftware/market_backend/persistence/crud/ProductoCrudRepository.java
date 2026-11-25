@@ -9,6 +9,7 @@ import org.springframework.data.repository.CrudRepository;
 import mx.edu.tecdesoftware.market_backend.persistence.entity.Producto;
 import java.util.List;
 import java.util.Optional;
+import java.util.Set;
 
 public interface ProductoCrudRepository extends CrudRepository<Producto, Integer> {
 
@@ -36,6 +37,10 @@ public interface ProductoCrudRepository extends CrudRepository<Producto, Integer
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     @Query("select p from Producto p where p.idProducto = :id")
     Optional<Producto> findForUpdate(@Param("id") int id);
+
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    @Query("select p from Producto p where p.idProducto in :ids order by p.idProducto")
+    List<Producto> findAllForUpdate(@Param("ids") Set<Integer> ids);
 
     // Obtener los productos escasos
     Optional<List<Producto>> findByCantidadStockLessThanAndEstado(int cantidad,boolean estado);

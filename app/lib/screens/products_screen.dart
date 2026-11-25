@@ -23,9 +23,13 @@ class _ProductsScreenState extends State<ProductsScreen> {
   late final ProductApi _api;
   final _searchController = TextEditingController();
   final _speech = SpeechToText();
-  late Future<List<Map<String, dynamic>>> _products;
+  late Future<_CatalogContents> _products;
+  _CatalogContents? _lastCatalog;
+  Future<Map<int, String>>? _formCategories;
+  int _catalogRequest = 0;
   String _query = '';
   int? _categoryId;
+  bool _fetchingProducts = false;
   bool _speechReady = false;
   bool _listening = false;
   bool _loadingFormCategories = false;
@@ -34,25 +38,44 @@ class _ProductsScreenState extends State<ProductsScreen> {
   void initState() {
     super.initState();
     _api = widget.api ?? ProductApi();
-    _products = _api.getProducts();
+    _products = _loadCatalog();
   }
 
-  void _retry() {
+  Future<_CatalogContents> _loadCatalog() async {
+    final request = ++_catalogRequest;
+    _fetchingProducts = true;
+    try {
+      final catalog = _CatalogContents(await _api.getProducts());
+      if (request == _catalogRequest) _lastCatalog = catalog;
+      return catalog;
+    } finally {
+      if (request == _catalogRequest) _fetchingProducts = false;
+    }
+  }
+
+  void _retry({bool afterWrite = false}) {
+    // A write needs a fresh read even if an older refresh is pending.
+    if (_fetchingProducts && !afterWrite) return;
     setState(() {
-      _products = _api.getProducts();
+      if (!afterWrite) _formCategories = null;
+      _products = _loadCatalog();
     });
   }
 
   Future<void> _openSales() async {
     FocusManager.instance.primaryFocus?.unfocus();
+    var saleRecorded = false;
     await Navigator.push<void>(
       context,
       MaterialPageRoute(
-        builder: (_) =>
-            SalesScreen(products: _api, sales: SalesApi(_api.baseUrl)),
+        builder: (_) => SalesScreen(
+          products: _api,
+          sales: SalesApi(_api.baseUrl),
+          onSaleRecorded: () => saleRecorded = true,
+        ),
       ),
     );
-    if (mounted) _retry();
+    if (mounted && saleRecorded) _retry(afterWrite: true);
   }
 
   Future<void> _toggleSpeech() async {
@@ -86,7 +109,7 @@ class _ProductsScreenState extends State<ProductsScreen> {
         onResult: (result) {
           if (!mounted) return;
           _searchController.text = result.recognizedWords;
-          setState(() => _query = result.recognizedWords);
+          _updateQuery(result.recognizedWords);
         },
       );
       if (mounted) setState(() => _listening = _speech.isListening);
@@ -110,16 +133,9 @@ class _ProductsScreenState extends State<ProductsScreen> {
     );
   }
 
-  Map<int, String> _categories(List<Map<String, dynamic>> products) {
-    final result = <int, String>{};
-    for (final product in products) {
-      final id = product['categoryId'];
-      final category = product['category'];
-      if (id is int && category is Map) {
-        result[id] = category['category']?.toString() ?? 'Categoría $id';
-      }
-    }
-    return result;
+  void _updateQuery(String value) {
+    final next = value.toLowerCase();
+    if (next != _query) setState(() => _query = next);
   }
 
   Future<void> _openForm(
@@ -128,9 +144,11 @@ class _ProductsScreenState extends State<ProductsScreen> {
   ]) async {
     if (_loadingFormCategories) return;
     _loadingFormCategories = true;
+    final request = _formCategories ??= Future.sync(_api.getCategories);
     try {
-      categories = {...categories, ...await _api.getCategories()};
+      categories = {...categories, ...await request};
     } catch (_) {
+      if (identical(_formCategories, request)) _formCategories = null;
       if (categories.isEmpty) {
         if (mounted) {
           ScaffoldMessenger.of(context).showSnackBar(
@@ -155,7 +173,7 @@ class _ProductsScreenState extends State<ProductsScreen> {
         ),
       ),
     );
-    if (saved == true && mounted) _retry();
+    if (saved == true && mounted) _retry(afterWrite: true);
   }
 
   Future<void> _delete(Map<String, dynamic> product) async {
@@ -179,7 +197,7 @@ class _ProductsScreenState extends State<ProductsScreen> {
     if (confirmed != true || !mounted) return;
     try {
       await _api.deleteProduct(product['productId'] as int);
-      if (mounted) _retry();
+      if (mounted) _retry(afterWrite: true);
     } catch (_) {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
@@ -240,13 +258,15 @@ class _ProductsScreenState extends State<ProductsScreen> {
           label: const Text('Ventas'),
         ),
       ),
-      body: FutureBuilder<List<Map<String, dynamic>>>(
+      body: FutureBuilder<_CatalogContents>(
         future: _products,
         builder: (context, snapshot) {
-          if (snapshot.connectionState != ConnectionState.done) {
-            return const Center(child: CircularProgressIndicator());
-          }
-          if (snapshot.hasError) {
+          final loading = snapshot.connectionState != ConnectionState.done;
+          final catalog = snapshot.data ?? _lastCatalog;
+          if (catalog == null) {
+            if (loading) {
+              return const Center(child: CircularProgressIndicator());
+            }
             return Center(
               child: Column(
                 mainAxisSize: MainAxisSize.min,
@@ -267,18 +287,23 @@ class _ProductsScreenState extends State<ProductsScreen> {
             );
           }
 
-          final products = snapshot.data ?? [];
-          final categories = _categories(products);
-          final visible = products.where((product) {
-            final name = product['name']?.toString().toLowerCase() ?? '';
-            return name.contains(_query.toLowerCase()) &&
-                (_categoryId == null || product['categoryId'] == _categoryId);
-          }).toList();
+          final categories = catalog.categories;
+          final visible = catalog.filter(_query, _categoryId);
 
           return Stack(
             children: [
               Column(
                 children: [
+                  if (loading) const LinearProgressIndicator(),
+                  if (!loading && snapshot.hasError)
+                    ListTile(
+                      title: const Text('No se pudo actualizar el catálogo.'),
+                      subtitle: const Text('Se muestran los últimos datos.'),
+                      trailing: TextButton(
+                        onPressed: _retry,
+                        child: const Text('Reintentar'),
+                      ),
+                    ),
                   Padding(
                     padding: const EdgeInsets.all(12),
                     child: TextField(
@@ -288,7 +313,7 @@ class _ProductsScreenState extends State<ProductsScreen> {
                         prefixIcon: Icon(Icons.search),
                         border: OutlineInputBorder(),
                       ),
-                      onChanged: (value) => setState(() => _query = value),
+                      onChanged: _updateQuery,
                     ),
                   ),
                   IconButton(
@@ -362,9 +387,8 @@ class _ProductsScreenState extends State<ProductsScreen> {
                                       ? category['category']?.toString() ??
                                             'Sin categoría'
                                       : 'Sin categoría';
-                                  final imageUrl = _api.imageUrl(
-                                    product['imageUrl']?.toString() ?? '',
-                                  );
+                                  final image =
+                                      product['imageUrl']?.toString() ?? '';
                                   final price =
                                       (product['price'] as num?)?.toDouble() ??
                                       0;
@@ -376,32 +400,12 @@ class _ProductsScreenState extends State<ProductsScreen> {
                                       crossAxisAlignment:
                                           CrossAxisAlignment.start,
                                       children: [
-                                        SizedBox(
-                                          height: 120,
-                                          width: double.infinity,
-                                          child: imageUrl.isEmpty
-                                              ? const Icon(
-                                                  Icons.image_not_supported,
-                                                  size: 48,
-                                                )
-                                              : ColoredBox(
-                                                  color: const Color(
-                                                    0xFFE9DCCF,
-                                                  ),
-                                                  child: Image.network(
-                                                    imageUrl,
-                                                    cacheHeight:
-                                                        thumbnailHeight,
-                                                    fit: BoxFit.contain,
-                                                    excludeFromSemantics: true,
-                                                    errorBuilder: (_, _, _) =>
-                                                        const Icon(
-                                                          Icons
-                                                              .image_not_supported,
-                                                          size: 48,
-                                                        ),
-                                                  ),
-                                                ),
+                                        _CatalogPhoto(
+                                          url: _api.imageUrl(image),
+                                          preview: ProductApi.previewAsset(
+                                            image,
+                                          ),
+                                          cacheHeight: thumbnailHeight,
                                         ),
                                         Padding(
                                           padding: const EdgeInsets.fromLTRB(
@@ -497,5 +501,80 @@ class _ProductsScreenState extends State<ProductsScreen> {
     _speech.cancel();
     _searchController.dispose();
     super.dispose();
+  }
+}
+
+class _CatalogContents {
+  _CatalogContents(this.products) {
+    for (final product in products) {
+      final id = product['categoryId'];
+      final category = product['category'];
+      if (id is int && category is Map) {
+        categories[id] = category['category']?.toString() ?? 'Categoría $id';
+      }
+    }
+  }
+
+  final List<Map<String, dynamic>> products;
+  final categories = <int, String>{};
+  late final _searchNames = [
+    for (final product in products)
+      product['name']?.toString().toLowerCase() ?? '',
+  ];
+
+  List<Map<String, dynamic>> filter(String query, int? categoryId) {
+    if (query.isEmpty && categoryId == null) return products;
+    return [
+      for (var i = 0; i < products.length; i++)
+        if ((query.isEmpty || _searchNames[i].contains(query)) &&
+            (categoryId == null || products[i]['categoryId'] == categoryId))
+          products[i],
+    ];
+  }
+}
+
+class _CatalogPhoto extends StatelessWidget {
+  const _CatalogPhoto({
+    required this.url,
+    required this.preview,
+    required this.cacheHeight,
+  });
+
+  final String url;
+  final String? preview;
+  final int cacheHeight;
+  static const _placeholder = Icon(Icons.image_not_supported, size: 48);
+
+  @override
+  Widget build(BuildContext context) {
+    final asset = preview;
+    final fallback = asset == null
+        ? _placeholder
+        : Image.asset(
+            asset,
+            cacheHeight: cacheHeight,
+            fit: BoxFit.contain,
+            excludeFromSemantics: true,
+          );
+    return SizedBox(
+      height: 120,
+      width: double.infinity,
+      child: url.isEmpty
+          ? fallback
+          : ColoredBox(
+              color: const Color(0xFFE9DCCF),
+              child: Image.network(
+                url,
+                cacheHeight: cacheHeight,
+                fit: BoxFit.contain,
+                excludeFromSemantics: true,
+                frameBuilder: asset == null
+                    ? null
+                    : (context, child, frame, synchronous) =>
+                          synchronous || frame != null ? child : fallback,
+                errorBuilder: (_, _, _) => fallback,
+              ),
+            ),
+    );
   }
 }
