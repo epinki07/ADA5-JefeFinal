@@ -1,5 +1,11 @@
 # Change log
 
+## 2026-11-29 — Mobile rubric verification
+
+- Restore the visible Rive celebration on successful password or Google authentication. Android now builds with the installed Flutter SDK's minimum supported Android Gradle Plugin.
+- Retain the shopping transcript and show the licensed LottieFiles loading animation during inference. Keep Gemini as the default provider and support a loopback Gemma inference server for classroom demonstrations.
+- Prefer Mexican Spanish for speech recognition when available and match accented search terms against the original PostgreSQL names.
+
 ## 2026-11-25 — iPhone demonstration
 
 - Built and installed ADA5 in Profile mode on a physical iPhone and confirmed real Firebase password recovery.

@@ -16,23 +16,29 @@ class ShoppingAssistantScreen extends StatefulWidget {
 class _ShoppingAssistantScreenState extends State<ShoppingAssistantScreen> {
   final _questionController = TextEditingController();
   bool _loading = false;
-  String? _answer;
+  final _messages = <({String question, String answer})>[];
   String? _error;
 
   Future<void> _ask() async {
+    if (_loading) return;
     final question = _questionController.text.trim();
     if (question.isEmpty) {
       setState(() => _error = 'Escribe una pregunta sobre el catálogo.');
       return;
     }
+    FocusScope.of(context).unfocus();
     setState(() {
       _loading = true;
-      _answer = null;
       _error = null;
     });
     try {
       final answer = await widget.api.askAssistant(question);
-      if (mounted) setState(() => _answer = answer);
+      if (mounted) {
+        setState(() {
+          _messages.insert(0, (question: question, answer: answer));
+          _questionController.clear();
+        });
+      }
     } on ProductApiException catch (exception) {
       if (mounted) {
         setState(
@@ -63,6 +69,7 @@ class _ShoppingAssistantScreenState extends State<ShoppingAssistantScreen> {
           const SizedBox(height: 16),
           TextField(
             controller: _questionController,
+            readOnly: _loading,
             maxLength: 500,
             maxLines: 3,
             textInputAction: TextInputAction.send,
@@ -85,7 +92,7 @@ class _ShoppingAssistantScreenState extends State<ShoppingAssistantScreen> {
               child: MediaQuery.disableAnimationsOf(context)
                   ? const Icon(Icons.auto_awesome, size: 72)
                   : Lottie.asset(
-                      'assets/assistant_pulse.json',
+                      'assets/assistant_loading.json',
                       width: 88,
                       height: 88,
                     ),
@@ -98,12 +105,22 @@ class _ShoppingAssistantScreenState extends State<ShoppingAssistantScreen> {
               style: TextStyle(color: Theme.of(context).colorScheme.error),
             ),
           ],
-          if (_answer != null) ...[
+          for (final message in _messages) ...[
             const SizedBox(height: 24),
             Card(
               child: Padding(
                 padding: const EdgeInsets.all(16),
-                child: SelectableText(_answer!),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      message.question,
+                      style: Theme.of(context).textTheme.titleMedium,
+                    ),
+                    const SizedBox(height: 8),
+                    SelectableText(message.answer),
+                  ],
+                ),
               ),
             ),
           ],

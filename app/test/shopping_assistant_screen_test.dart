@@ -7,7 +7,7 @@ import 'package:login_river_animation/screens/shopping_assistant_screen.dart';
 import 'package:lottie/lottie.dart';
 
 class FakeProductApi extends ProductApi {
-  final response = Completer<String>();
+  var response = Completer<String>();
   String? question;
 
   @override
@@ -32,6 +32,13 @@ void main() {
 
     api.response.complete('Hay manzanas.');
     await tester.pumpAndSettle();
+    expect(find.text('Hay manzanas.'), findsOneWidget);
+    api.response = Completer<String>();
+    await tester.enterText(find.byType(TextField), '¿Qué cuesta el bolillo?');
+    await tester.tap(find.text('Preguntar'));
+    api.response.complete('Cuesta 7 pesos.');
+    await tester.pumpAndSettle();
+    expect(find.text('Cuesta 7 pesos.'), findsOneWidget);
     expect(find.text('Hay manzanas.'), findsOneWidget);
   });
 

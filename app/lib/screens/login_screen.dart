@@ -59,9 +59,13 @@ class _LoginScreenState extends State<LoginScreen> {
 
   bool get _isAuthenticating => _isLoading || _isGoogleLoading;
 
-  void _completeLogin() {
+  Future<void> _completeLogin() async {
     if (!mounted) return;
     _trigSuccess?.fire();
+    if (!MediaQuery.disableAnimationsOf(context)) {
+      await Future<void>.delayed(const Duration(milliseconds: 1000));
+    }
+    if (!mounted) return;
     Navigator.pushReplacement(
       context,
       MaterialPageRoute(builder: (_) => const ProductsScreen()),
@@ -104,7 +108,7 @@ class _LoginScreenState extends State<LoginScreen> {
         );
         await FirebaseAuth.instance.signInWithCredential(credential);
       }
-      _completeLogin();
+      await _completeLogin();
     } on TimeoutException {
       _showGoogleError(
         'Google tardó demasiado. Revisa tu conexión o cierra y vuelve a abrir la app.',
@@ -163,7 +167,7 @@ class _LoginScreenState extends State<LoginScreen> {
         email: email,
         password: pass,
       );
-      _completeLogin();
+      await _completeLogin();
     } on FirebaseAuthException {
       if (!mounted) return;
       setState(() {

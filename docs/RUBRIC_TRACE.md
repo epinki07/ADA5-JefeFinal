@@ -10,7 +10,7 @@ Statuses: **Present**, **Partial**, **Missing**, **Decision needed**. These desc
 | Registration with institutional email and password rules | Present | Android displayed form validation in the emulator demo and registered an institutional-domain test account against live Firebase. The app returned to login after creating the account. |
 | Password recovery | Present | Live Firebase recovery was confirmed on Android and on the signed physical iPhone build. |
 | Sign-out | Present | Android returned to login and Back did not reopen the catalog after signing out of the local Firebase session. |
-| Previous semester theme and at least 10 products | Partial | PostgreSQL served the owner's selected market catalog with ten products across three categories, and Android displayed the catalog. Previous-theme compliance remains unverified. |
+| Previous semester theme and at least 10 products | Present | The July 14 seed at `market-backend-2026-3-b@c3218e0` already contains groceries in the same three categories. The mobile catalog and the ten-item PostgreSQL response preserve all four original products. |
 | Show product category | Present | Android displayed category names returned by Spring Boot and PostgreSQL. |
 | Keep credentials out of GitHub | Present | The downloaded Android and iOS Firebase files and generated build options are ignored. Public demo releases use the emulator configuration. |
 | Mobile evidence and three commits on three different days | Present | The Hito 1 advance includes six Android captures. Git history covers November 18, 23, and 24 in Mérida time. |
@@ -33,9 +33,9 @@ Statuses: **Present**, **Partial**, **Missing**, **Decision needed**. These desc
 
 | Requirement | Points | Status |
 | --- | ---: | --- |
-| Catalog-aware shopping assistant | 6 | Partial: Flutter screen reachable from the catalog toolbar, Spring Boot endpoint, current-catalog context, and failure handling are implemented; tests use a local fake provider. A real key, provider call, and device demonstration remain. |
+| Catalog-aware shopping assistant | 6 | Present: Android called Spring Boot backed by PostgreSQL and the local Gemma inference API. The two recorded questions returned Bolillo at MXN 7 and three in-stock products below MXN 500. |
 | Voice search or visual scanner | 3 | Partial: voice search is wired to catalog search and statically analyzed; mobile microphone verification remains. |
-| Additional Rive or Lottie animation | 2 | Partial: an original Lottie pulse is shown while the assistant is answering, with a reduced-motion static fallback; asset parsing and Dart analysis passed, but mobile visual verification remains. |
+| Additional Rive or Lottie animation | 2 | Present: the Android recording shows a LottieFiles loading animation before the assistant replies. The asset is bundled, attributed and covered by the composition test. Reduced motion shows a static icon. |
 
 ## Acceptance rule
 

@@ -83,6 +83,24 @@ void main() {
     expect(find.text('Leche'), findsOneWidget);
   });
 
+  testWidgets('spoken Spanish accents match unaccented catalog names', (
+    tester,
+  ) async {
+    final api = FakeCatalogApi()
+      ..results.add(
+        () async => [
+          {...sampleProducts.first, 'name': 'Platano'},
+          sampleProducts.last,
+        ],
+      );
+    await tester.pumpWidget(MaterialApp(home: ProductsScreen(api: api)));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byType(TextField), ' Plátano ');
+    await tester.pump();
+    expect(find.text('Platano'), findsOneWidget);
+    expect(find.text('Leche'), findsNothing);
+  });
+
   testWidgets('retries after a catalog server error', (tester) async {
     final api = FakeCatalogApi()
       ..results.add(() async => throw Exception('offline'))

@@ -11,13 +11,13 @@ import java.util.Map;
 @Service
 public class ShoppingAssistantService {
     private final ProductService productService;
-    private final GeminiClient geminiClient;
+    private final CatalogLanguageModel model;
     private final ObjectMapper objectMapper;
 
-    public ShoppingAssistantService(ProductService productService, GeminiClient geminiClient,
+    public ShoppingAssistantService(ProductService productService, CatalogLanguageModel model,
                                     ObjectMapper objectMapper) {
         this.productService = productService;
-        this.geminiClient = geminiClient;
+        this.model = model;
         this.objectMapper = objectMapper;
     }
 
@@ -31,7 +31,7 @@ public class ShoppingAssistantService {
             throw new AssistantUnavailableException("Catalog is too large for the shopping assistant");
         }
         List<Map<String, Object>> catalog = products.stream()
-                .sorted(Comparator.comparing(Product::getProductId))
+                .sorted(Comparator.comparing(Product::getPrice).thenComparing(Product::getProductId))
                 .map(product -> Map.<String, Object>of(
                         "id", product.getProductId(),
                         "name", product.getName(),
@@ -40,9 +40,9 @@ public class ShoppingAssistantService {
                         "stock", product.getStock()
                 )).toList();
         try {
-            String input = "Current active product catalog (JSON): " + objectMapper.writeValueAsString(catalog)
+            String input = "Productos activos ordenados de menor a mayor precio (JSON): " + objectMapper.writeValueAsString(catalog)
                     + "\nCustomer question: " + question.trim();
-            return geminiClient.answer(input);
+            return model.answer(input);
         } catch (JsonProcessingException exception) {
             throw new AssistantUnavailableException("Catalog could not be prepared for the shopping assistant");
         }

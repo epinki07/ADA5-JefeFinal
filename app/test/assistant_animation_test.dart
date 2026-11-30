@@ -6,7 +6,7 @@ void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
   test('assistant animation asset parses and has a duration', () async {
-    final data = await rootBundle.load('assets/assistant_pulse.json');
+    final data = await rootBundle.load('assets/assistant_loading.json');
     final composition = LottieComposition.parseJsonBytes(
       data.buffer.asUint8List(),
     );

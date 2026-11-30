@@ -11,7 +11,7 @@ This app provides Firebase email/password registration, login, recovery, Google 
 
 Verify registration with an institutional test mailbox, request a reset and check the inbox, then sign in with Google and open the profile. Keep downloaded and generated Firebase configuration files local.
 
-The optional assistant calls `POST /assistant` through the backend. Set `GEMINI_API_KEY` only in the backend environment to enable a real provider response. The catalog remains usable without this key.
+The optional assistant calls `POST /assistant` through the backend. Choose Gemini with a server-side `GEMINI_API_KEY` or the local Gemma API (`ASSISTANT_PROVIDER=local`) from the integration README. The catalog remains usable without this key.
 
 ## Android demonstration with local Firebase
 

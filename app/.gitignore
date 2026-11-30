@@ -51,3 +51,5 @@ app.*.map.json
 lib/firebase_options.dart
 **/google-services.json
 **/GoogleService-Info.plist
+firebase.*.local.json
+ios/Flutter/FirebaseLocal.xcconfig

@@ -31,6 +31,8 @@ class _ProductsScreenState extends State<ProductsScreen> {
   int? _categoryId;
   bool _fetchingProducts = false;
   bool _speechReady = false;
+  bool _startingSpeech = false;
+  String? _speechLocale;
   bool _listening = false;
   bool _loadingFormCategories = false;
 
@@ -79,19 +81,35 @@ class _ProductsScreenState extends State<ProductsScreen> {
   }
 
   Future<void> _toggleSpeech() async {
+    if (_startingSpeech) return;
     if (_listening) {
       await _speech.stop();
       if (mounted) setState(() => _listening = false);
       return;
     }
+    setState(() => _startingSpeech = true);
     try {
       if (!_speechReady) {
         _speechReady = await _speech.initialize(
           onStatus: (_) {
             if (mounted) setState(() => _listening = _speech.isListening);
           },
-          onError: (_) {
-            if (mounted) setState(() => _listening = false);
+          onError: (error) {
+            if (!mounted) return;
+            setState(() => _listening = false);
+            final silence = {
+              'error_no_match',
+              'error_speech_timeout',
+            }.contains(error.errorMsg);
+            ScaffoldMessenger.of(context).showSnackBar(
+              SnackBar(
+                content: Text(
+                  silence
+                      ? 'No se entendió el producto. Pulsa el micrófono e intenta otra vez.'
+                      : 'Revisa el permiso del micrófono y el servicio de voz.',
+                ),
+              ),
+            );
           },
         );
       }
@@ -105,7 +123,21 @@ class _ProductsScreenState extends State<ProductsScreen> {
         }
         return;
       }
+      if (!mounted) return;
+      if (_speechLocale == null) {
+        final supported = await _speech.locales();
+        final spanish = supported
+            .map((locale) => locale.localeId)
+            .where((id) => id.split(RegExp('[-_]')).first == 'es');
+        _speechLocale =
+            spanish
+                .where((id) => id.replaceAll('-', '_') == 'es_MX')
+                .firstOrNull ??
+            spanish.firstOrNull;
+      }
+      if (!mounted) return;
       await _speech.listen(
+        listenOptions: SpeechListenOptions(localeId: _speechLocale),
         onResult: (result) {
           if (!mounted) return;
           _searchController.text = result.recognizedWords;
@@ -121,6 +153,8 @@ class _ProductsScreenState extends State<ProductsScreen> {
           ),
         );
       }
+    } finally {
+      if (mounted) setState(() => _startingSpeech = false);
     }
   }
 
@@ -134,7 +168,7 @@ class _ProductsScreenState extends State<ProductsScreen> {
   }
 
   void _updateQuery(String value) {
-    final next = value.toLowerCase();
+    final next = _searchTerm(value);
     if (next != _query) setState(() => _query = next);
   }
 
@@ -320,7 +354,7 @@ class _ProductsScreenState extends State<ProductsScreen> {
                     tooltip: _listening
                         ? 'Detener búsqueda por voz'
                         : 'Buscar por voz',
-                    onPressed: _toggleSpeech,
+                    onPressed: _startingSpeech ? null : _toggleSpeech,
                     icon: Icon(_listening ? Icons.mic : Icons.mic_none),
                   ),
                   if (categories.isNotEmpty)
@@ -504,6 +538,15 @@ class _ProductsScreenState extends State<ProductsScreen> {
   }
 }
 
+String _searchTerm(String text) => text
+    .trim()
+    .toLowerCase()
+    .replaceAll('á', 'a')
+    .replaceAll('é', 'e')
+    .replaceAll('í', 'i')
+    .replaceAll('ó', 'o')
+    .replaceAll(RegExp('[úü]'), 'u');
+
 class _CatalogContents {
   _CatalogContents(this.products) {
     for (final product in products) {
@@ -519,7 +562,7 @@ class _CatalogContents {
   final categories = <int, String>{};
   late final _searchNames = [
     for (final product in products)
-      product['name']?.toString().toLowerCase() ?? '',
+      _searchTerm(product['name']?.toString() ?? ''),
   ];
 
   List<Map<String, dynamic>> filter(String query, int? categoryId) {
