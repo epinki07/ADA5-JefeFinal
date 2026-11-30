@@ -1,19 +1,10 @@
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:material_ui/material_ui.dart';
 
-import 'login_screen.dart';
-
 class SettingsScreen extends StatelessWidget {
-  const SettingsScreen({super.key});
+  const SettingsScreen({super.key, required this.onSignOut});
 
-  Future<void> _signOut(BuildContext context) async {
-    await FirebaseAuth.instance.signOut();
-    if (!context.mounted) return;
-    Navigator.of(context).pushAndRemoveUntil(
-      MaterialPageRoute(builder: (_) => const LoginScreen()),
-      (_) => false,
-    );
-  }
+  final VoidCallback onSignOut;
 
   @override
   Widget build(BuildContext context) {
@@ -59,7 +50,7 @@ class SettingsScreen extends StatelessWidget {
               ),
               const SizedBox(height: 20),
               FilledButton.icon(
-                onPressed: () => _signOut(context),
+                onPressed: onSignOut,
                 icon: const Icon(Icons.logout),
                 label: const Text('Cerrar sesión'),
               ),

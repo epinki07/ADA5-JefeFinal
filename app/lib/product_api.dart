@@ -13,18 +13,35 @@ class ProductApi {
   static final _bundledImage = RegExp(r'^/catalog-images/[0-9]{13}\.webp$');
   static const _demoPhotoOrigin =
       'https://zjolbagbvexaqsmaityn.supabase.co/storage/v1/object/public/productos/';
-  static const _demoPhotoNames = {
-    '7501000000011.webp',
-    '7501000000028.webp',
-    '7501000000035.webp',
-    '7501000000042.webp',
-    '7501000000059.webp',
-    '7501000000066.webp',
-    '7501000000073.webp',
-    '7501000000080.webp',
-    '7501000000097.webp',
-    '7501000000103.webp',
+  // Public sample labels and photos bundled with the app. Live prices and
+  // stock always come from the authenticated catalog.
+  static const samplePhotos = {
+    '7501000000011.webp': 'Manzana roja',
+    '7501000000028.webp': 'Plátano',
+    '7501000000035.webp': 'Leche entera',
+    '7501000000042.webp': 'Pan integral',
+    '7501000000059.webp': 'Naranja',
+    '7501000000066.webp': 'Zanahoria',
+    '7501000000073.webp': 'Yogur natural',
+    '7501000000080.webp': 'Queso fresco',
+    '7501000000097.webp': 'Bolillo',
+    '7501000000103.webp': 'Concha',
   };
+
+  Future<void> wakeHostedService() async {
+    if (baseUrl != 'https://ada5-api.onrender.com') return;
+    final client = http.Client();
+    try {
+      // Overlap the first hosted request with sign-in, without a token.
+      await client
+          .get(Uri.parse('$baseUrl/healthz'))
+          .timeout(const Duration(minutes: 3));
+    } catch (_) {
+      // The catalog request handles connectivity and retry in the UI.
+    } finally {
+      client.close();
+    }
+  }
 
   String get baseUrl {
     if (_configuredBaseUrl.isNotEmpty) return _configuredBaseUrl;
@@ -42,7 +59,7 @@ class ProductApi {
         : isBundledImage(value)
         ? value.substring('/catalog-images/'.length)
         : '';
-    return _demoPhotoNames.contains(name) ? 'assets/catalog-demo/$name' : null;
+    return samplePhotos.containsKey(name) ? 'assets/catalog-demo/$name' : null;
   }
 
   String imageUrl(String value) {
@@ -116,4 +133,6 @@ class ProductApi {
 class ProductApiException implements Exception {
   const ProductApiException(this.statusCode);
   final int statusCode;
+
+  bool get accessDenied => statusCode == 401 || statusCode == 403;
 }

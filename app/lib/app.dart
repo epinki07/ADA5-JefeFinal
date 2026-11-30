@@ -1,15 +1,20 @@
 import 'package:material_ui/material_ui.dart';
 
 import 'screens/login_screen.dart';
+import 'screens/products_screen.dart';
 
 class MainApp extends StatelessWidget {
-  const MainApp({super.key});
+  const MainApp({super.key, this.userId});
+
+  final String? userId;
 
   @override
   Widget build(BuildContext context) {
-    return const MaterialApp(
+    return MaterialApp(
       debugShowCheckedModeBanner: false,
-      home: LoginScreen(),
+      home: userId == null
+          ? const LoginScreen()
+          : ProductsScreen(userId: userId),
     );
   }
 }

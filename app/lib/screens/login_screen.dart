@@ -68,7 +68,10 @@ class _LoginScreenState extends State<LoginScreen> {
     if (!mounted) return;
     Navigator.pushReplacement(
       context,
-      MaterialPageRoute(builder: (_) => const ProductsScreen()),
+      MaterialPageRoute(
+        builder: (_) =>
+            ProductsScreen(userId: FirebaseAuth.instance.currentUser?.uid),
+      ),
     );
   }
 

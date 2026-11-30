@@ -6,7 +6,11 @@ import 'package:flutter/services.dart';
 
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:login_river_animation/app.dart';
+import 'package:login_river_animation/catalog_cache.dart';
+import 'package:login_river_animation/screens/login_screen.dart';
 import 'package:login_river_animation/product_api.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 import 'package:login_river_animation/screens/products_screen.dart';
 
 class FakeCatalogApi extends ProductApi {
@@ -66,6 +70,121 @@ final sampleProducts = <Map<String, dynamic>>[
 ];
 
 void main() {
+  testWidgets('launch route follows the restored Firebase identity', (
+    tester,
+  ) async {
+    await tester.pumpWidget(const SizedBox());
+    final context = tester.element(find.byType(SizedBox));
+    final signedIn =
+        const MainApp(userId: 'reader').build(context) as MaterialApp;
+    expect((signedIn.home as ProductsScreen).userId, 'reader');
+    final signedOut = const MainApp().build(context) as MaterialApp;
+    expect(signedOut.home, isA<LoginScreen>());
+  });
+
+  testWidgets(
+    'first visit can search local examples while inventory is pending',
+    (tester) async {
+      final response = Completer<List<Map<String, dynamic>>>();
+      final api = FakeCatalogApi()..results.add(() => response.future);
+      await tester.pumpWidget(MaterialApp(home: ProductsScreen(api: api)));
+      expect(find.text('Vista previa de productos'), findsOneWidget);
+      await tester.enterText(find.byType(TextField), 'platano');
+      await tester.pump(const Duration(seconds: 60));
+      expect(find.text('Plátano'), findsOneWidget);
+      expect(find.byTooltip('Editar'), findsNothing);
+      expect(find.textContaining('Stock:'), findsNothing);
+      response.complete([
+        {...sampleProducts.first, 'name': 'Platano en tienda'},
+      ]);
+      await tester.pumpAndSettle();
+      expect(find.text('Platano en tienda'), findsOneWidget);
+      expect(find.text('Vista previa de productos'), findsNothing);
+      expect(api.calls, 1);
+    },
+  );
+
+  for (final denial in [401, 403]) {
+    testWidgets('persisted catalog renders before HTTP and clears on $denial', (
+      tester,
+    ) async {
+      SharedPreferences.setMockInitialValues({});
+      const uid = 'reader-test';
+      final pending = Completer<List<Map<String, dynamic>>>();
+      final api = FakeCatalogApi()
+        ..results.add(() async => sampleProducts)
+        ..results.add(() => pending.future)
+        ..results.add(() async => throw ProductApiException(denial));
+      final catalog = MaterialApp(
+        home: ProductsScreen(api: api, userId: uid),
+      );
+      await tester.pumpWidget(catalog);
+      await tester.pumpAndSettle();
+      await tester.pumpWidget(const SizedBox());
+      await tester.pumpWidget(catalog);
+      await tester.pump();
+      expect(find.text('Manzana'), findsOneWidget);
+      expect(find.textContaining('Última sincronización'), findsOneWidget);
+      expect(
+        tester
+            .widget<IconButton>(
+              find.widgetWithIcon(IconButton, Icons.edit).first,
+            )
+            .onPressed,
+        isNull,
+      );
+      pending.completeError(Exception('offline'));
+      await tester.pumpAndSettle();
+      expect(find.text('Manzana'), findsOneWidget);
+      await tester.tap(find.text('Reintentar'));
+      await tester.pumpAndSettle();
+      expect(find.text('Manzana'), findsNothing);
+      expect(await CatalogCache(api.baseUrl, uid).read(), isNull);
+    });
+  }
+
+  testWidgets(
+    'live response replaces a snapshot including a newly empty store',
+    (tester) async {
+      SharedPreferences.setMockInitialValues({});
+      final pending = Completer<List<Map<String, dynamic>>>();
+      final api = FakeCatalogApi()..results.add(() => pending.future);
+      final cache = CatalogCache(api.baseUrl, 'reader');
+      await cache.save((syncedAt: DateTime.now(), products: sampleProducts));
+      await tester.pumpWidget(
+        MaterialApp(
+          home: ProductsScreen(api: api, userId: 'reader'),
+        ),
+      );
+      await tester.pump();
+      expect(find.text('Manzana'), findsOneWidget);
+      pending.complete([]);
+      await tester.pumpAndSettle();
+      expect(find.text('No hay productos para mostrar.'), findsOneWidget);
+      expect(find.textContaining('Última sincronización'), findsNothing);
+      expect((await cache.read())!.products, isEmpty);
+    },
+  );
+
+  test(
+    'snapshots isolate users and hosts and ignore expired or damaged data',
+    () async {
+      SharedPreferences.setMockInitialValues({});
+      final cache = CatalogCache('store-a', 'alice');
+      await cache.save((syncedAt: DateTime.now(), products: sampleProducts));
+      expect(await CatalogCache('store-a', 'bob').read(), isNull);
+      expect(await CatalogCache('store-b', 'alice').read(), isNull);
+      await cache.save((
+        syncedAt: DateTime.now().subtract(const Duration(hours: 25)),
+        products: sampleProducts,
+      ));
+      expect(await cache.read(), isNull);
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.setString(prefs.getKeys().single, '{broken');
+      expect(await cache.read(), isNull);
+    },
+  );
+
   testWidgets('filters products by name and category', (tester) async {
     final api = FakeCatalogApi()..results.add(() async => sampleProducts);
     await tester.pumpWidget(MaterialApp(home: ProductsScreen(api: api)));
@@ -281,6 +400,34 @@ void main() {
     expect(api.calls, 2);
     expect(find.text('Pera'), findsOneWidget);
   });
+
+  testWidgets(
+    'a successful deletion invalidates stored stock before revalidation',
+    (tester) async {
+      SharedPreferences.setMockInitialValues({});
+      final pending = Completer<List<Map<String, dynamic>>>();
+      final api = RecordingCatalogApi()
+        ..results.add(() async => sampleProducts)
+        ..results.add(() => pending.future);
+      final cache = CatalogCache(api.baseUrl, 'operator');
+      await tester.pumpWidget(
+        MaterialApp(
+          home: ProductsScreen(api: api, userId: 'operator'),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect((await cache.read())!.products, hasLength(2));
+      await tester.tap(find.byTooltip('Eliminar').first);
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Eliminar').last);
+      await tester.pump();
+      expect(await cache.read(), isNull);
+      pending.completeError(Exception('offline'));
+      await tester.pumpAndSettle();
+      expect(find.text('Manzana'), findsNothing);
+      expect(find.textContaining('Servidor no disponible'), findsOneWidget);
+    },
+  );
 
   testWidgets('edits and deletes a product with confirmation', (tester) async {
     final renamed = {...sampleProducts.first, 'name': 'Manzana roja'};

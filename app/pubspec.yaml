@@ -1,7 +1,7 @@
 name: login_river_animation
 description: "A new Flutter project."
 publish_to: 'none'
-version: 0.1.0+1
+version: 0.1.1+2
 
 environment:
   sdk: ^3.13.5
@@ -17,6 +17,7 @@ dependencies:
   speech_to_text: ^7.5.0
   lottie: ^3.8.2
   material_ui: ^1.5.0
+  shared_preferences: ^2.5.6
 
 dev_dependencies:
   flutter_test:

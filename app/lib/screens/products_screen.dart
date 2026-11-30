@@ -1,10 +1,14 @@
+import 'dart:async';
+
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:speech_to_text/speech_recognition_error.dart';
 import 'package:speech_to_text/speech_to_text.dart';
 
+import '../catalog_cache.dart';
 import '../product_api.dart';
 import '../sales_api.dart';
+import '../startup_trace.dart';
 import 'login_screen.dart';
 import 'product_form_screen.dart';
 import 'sales_screen.dart';
@@ -12,7 +16,9 @@ import 'settings_screen.dart';
 import 'shopping_assistant_screen.dart';
 
 class ProductsScreen extends StatefulWidget {
-  const ProductsScreen({super.key, this.api});
+  const ProductsScreen({super.key, this.api, this.userId});
+
+  final String? userId;
 
   final ProductApi? api;
 
@@ -24,8 +30,12 @@ class _ProductsScreenState extends State<ProductsScreen> {
   late final ProductApi _api;
   final _searchController = TextEditingController();
   final _speech = SpeechToText();
-  late Future<_CatalogContents> _products;
+  Object? _catalogError;
   _CatalogContents? _lastCatalog;
+  CatalogCache? _cache;
+  DateTime? _cachedAt;
+  bool _canRestore = true;
+  String? _tracedSource;
   Future<Map<int, String>>? _formCategories;
   int _catalogRequest = 0;
   String _query = '';
@@ -40,18 +50,62 @@ class _ProductsScreenState extends State<ProductsScreen> {
   void initState() {
     super.initState();
     _api = widget.api ?? ProductApi();
-    _products = _loadCatalog();
+    final userId = widget.userId;
+    if (userId != null) {
+      _cache = CatalogCache(_api.baseUrl, userId);
+      unawaited(_restoreCatalog());
+    }
+    unawaited(_loadCatalog());
   }
 
-  Future<_CatalogContents> _loadCatalog() async {
+  Future<void> _restoreCatalog() async {
+    final saved = await _cache?.read();
+    if (!mounted || !_canRestore || saved == null) return;
+    setState(() {
+      _lastCatalog = _CatalogContents(saved.products);
+      _cachedAt = saved.syncedAt;
+    });
+  }
+
+  void _discardCatalog() {
+    _canRestore = false;
+    _lastCatalog = null;
+    _cachedAt = null;
+    final cache = _cache;
+    if (cache != null) unawaited(cache.clear());
+  }
+
+  void _traceSource(String source) {
+    if (StartupTrace.enabled && source != _tracedSource) {
+      _tracedSource = source;
+      StartupTrace.afterFrame('catalog $source frame');
+    }
+  }
+
+  Future<void> _loadCatalog() async {
     final request = ++_catalogRequest;
     _fetchingProducts = true;
+    _catalogError = null;
     try {
-      final catalog = _CatalogContents(await _api.getProducts());
-      if (request == _catalogRequest) _lastCatalog = catalog;
-      return catalog;
+      final products = await _api.getProducts();
+      if (!mounted || request != _catalogRequest) return;
+      _canRestore = false;
+      _lastCatalog = _CatalogContents(products);
+      _cachedAt = null;
+      final cache = _cache;
+      if (cache != null) {
+        unawaited(cache.save((syncedAt: DateTime.now(), products: products)));
+      }
+    } catch (error) {
+      if (!mounted || request != _catalogRequest) return;
+      _catalogError = error;
+      if (error is ProductApiException && error.accessDenied) {
+        _discardCatalog();
+      }
     } finally {
-      if (request == _catalogRequest) _fetchingProducts = false;
+      if (mounted && request == _catalogRequest) {
+        setState(() => _fetchingProducts = false);
+      }
     }
   }
 
@@ -59,25 +113,26 @@ class _ProductsScreenState extends State<ProductsScreen> {
     // A write needs a fresh read even if an older refresh is pending.
     if (_fetchingProducts && !afterWrite) return;
     setState(() {
-      if (!afterWrite) _formCategories = null;
-      _products = _loadCatalog();
+      if (afterWrite) _discardCatalog();
+      _formCategories = null;
+      unawaited(_loadCatalog());
     });
   }
 
   Future<void> _openSales() async {
     FocusManager.instance.primaryFocus?.unfocus();
-    var saleRecorded = false;
     await Navigator.push<void>(
       context,
       MaterialPageRoute(
         builder: (_) => SalesScreen(
           products: _api,
           sales: SalesApi(_api.baseUrl),
-          onSaleRecorded: () => saleRecorded = true,
+          onSaleRecorded: () {
+            if (mounted) _retry(afterWrite: true);
+          },
         ),
       ),
     );
-    if (mounted && saleRecorded) _retry(afterWrite: true);
   }
 
   void _speechStatusChanged(String status) {
@@ -162,11 +217,14 @@ class _ProductsScreenState extends State<ProductsScreen> {
   }
 
   Future<void> _signOut() async {
+    ++_catalogRequest;
+    _canRestore = false;
+    await _cache?.clear();
     await FirebaseAuth.instance.signOut();
     if (!mounted) return;
-    Navigator.pushReplacement(
-      context,
+    Navigator.of(context).pushAndRemoveUntil(
       MaterialPageRoute(builder: (_) => const LoginScreen()),
+      (_) => false,
     );
   }
 
@@ -270,7 +328,9 @@ class _ProductsScreenState extends State<ProductsScreen> {
               FocusManager.instance.primaryFocus?.unfocus();
               Navigator.push(
                 context,
-                MaterialPageRoute(builder: (_) => const SettingsScreen()),
+                MaterialPageRoute(
+                  builder: (_) => SettingsScreen(onSignOut: _signOut),
+                ),
               );
             },
             icon: const Icon(Icons.settings),
@@ -295,241 +355,244 @@ class _ProductsScreenState extends State<ProductsScreen> {
           label: const Text('Ventas'),
         ),
       ),
-      body: FutureBuilder<_CatalogContents>(
-        future: _products,
-        builder: (context, snapshot) {
-          final loading = snapshot.connectionState != ConnectionState.done;
-          final catalog = snapshot.data ?? _lastCatalog;
-          if (catalog == null) {
-            if (loading) {
-              return const Center(child: CircularProgressIndicator());
-            }
-            return Center(
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  const Padding(
-                    padding: EdgeInsets.all(16),
-                    child: Text(
-                      'Servidor no disponible. Comprueba tu conexión y vuelve a intentar.',
-                      textAlign: TextAlign.center,
-                    ),
-                  ),
-                  ElevatedButton(
-                    onPressed: _retry,
-                    child: const Text('Reintentar'),
-                  ),
-                ],
+      body: _buildCatalog(),
+    );
+  }
+
+  Widget _buildCatalog() {
+    final loading = _fetchingProducts;
+    final catalog = _lastCatalog;
+    _traceSource(
+      catalog == null
+          ? (loading ? 'preview' : 'error')
+          : (_cachedAt != null ? 'saved' : 'live'),
+    );
+    if (catalog == null) {
+      final error = _catalogError;
+      if (loading) {
+        return _CatalogPreview(
+          controller: _searchController,
+          query: _query,
+          onChanged: _updateQuery,
+        );
+      }
+      return Center(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Padding(
+              padding: const EdgeInsets.all(16),
+              child: Text(
+                error is ProductApiException && error.accessDenied
+                    ? 'Tu sesión no tiene acceso al catálogo. Puedes volver a iniciar sesión.'
+                    : 'Servidor no disponible. Comprueba tu conexión y vuelve a intentar.',
+                textAlign: TextAlign.center,
               ),
-            );
-          }
+            ),
+            ElevatedButton(onPressed: _retry, child: const Text('Reintentar')),
+          ],
+        ),
+      );
+    }
 
-          final categories = catalog.categories;
-          final visible = catalog.filter(_query, _categoryId);
+    final cachedAt = _cachedAt;
+    final canEdit = cachedAt == null && _catalogError == null;
+    final categories = catalog.categories;
+    final visible = catalog.filter(_query, _categoryId);
 
-          return Stack(
-            children: [
-              Column(
-                children: [
-                  if (loading) const LinearProgressIndicator(),
-                  if (!loading && snapshot.hasError)
-                    ListTile(
-                      title: const Text('No se pudo actualizar el catálogo.'),
-                      subtitle: const Text('Se muestran los últimos datos.'),
-                      trailing: TextButton(
-                        onPressed: _retry,
-                        child: const Text('Reintentar'),
+    return Stack(
+      children: [
+        Column(
+          children: [
+            if (loading) const LinearProgressIndicator(),
+            if (cachedAt != null)
+              Padding(
+                padding: const EdgeInsets.fromLTRB(12, 6, 12, 0),
+                child: Text(
+                  'Última sincronización: '
+                  '${MaterialLocalizations.of(context).formatShortDate(cachedAt)} '
+                  '${TimeOfDay.fromDateTime(cachedAt).format(context)}',
+                ),
+              ),
+            if (!loading && _catalogError != null)
+              ListTile(
+                title: const Text('No se pudo actualizar el catálogo.'),
+                subtitle: const Text('Se muestran los últimos datos.'),
+                trailing: TextButton(
+                  onPressed: _retry,
+                  child: const Text('Reintentar'),
+                ),
+              ),
+            Padding(
+              padding: const EdgeInsets.all(12),
+              child: TextField(
+                controller: _searchController,
+                decoration: const InputDecoration(
+                  labelText: 'Buscar productos',
+                  prefixIcon: Icon(Icons.search),
+                  border: OutlineInputBorder(),
+                ),
+                onChanged: _updateQuery,
+              ),
+            ),
+            IconButton(
+              tooltip: _listening
+                  ? 'Detener búsqueda por voz'
+                  : 'Buscar por voz',
+              onPressed: _startingSpeech ? null : _toggleSpeech,
+              icon: Icon(_listening ? Icons.mic : Icons.mic_none),
+            ),
+            if (categories.isNotEmpty)
+              SizedBox(
+                height: 48,
+                child: ListView(
+                  scrollDirection: Axis.horizontal,
+                  children: [
+                    const SizedBox(width: 12),
+                    ChoiceChip(
+                      label: const Text('Todas'),
+                      selected: _categoryId == null,
+                      onSelected: (_) => setState(() => _categoryId = null),
+                    ),
+                    ...categories.entries.map(
+                      (entry) => Padding(
+                        padding: const EdgeInsets.only(left: 8),
+                        child: ChoiceChip(
+                          label: Text(entry.value),
+                          selected: _categoryId == entry.key,
+                          onSelected: (_) =>
+                              setState(() => _categoryId = entry.key),
+                        ),
                       ),
                     ),
-                  Padding(
-                    padding: const EdgeInsets.all(12),
-                    child: TextField(
-                      controller: _searchController,
-                      decoration: const InputDecoration(
-                        labelText: 'Buscar productos',
-                        prefixIcon: Icon(Icons.search),
-                        border: OutlineInputBorder(),
-                      ),
-                      onChanged: _updateQuery,
-                    ),
-                  ),
-                  IconButton(
-                    tooltip: _listening
-                        ? 'Detener búsqueda por voz'
-                        : 'Buscar por voz',
-                    onPressed: _startingSpeech ? null : _toggleSpeech,
-                    icon: Icon(_listening ? Icons.mic : Icons.mic_none),
-                  ),
-                  if (categories.isNotEmpty)
-                    SizedBox(
-                      height: 48,
-                      child: ListView(
-                        scrollDirection: Axis.horizontal,
-                        children: [
-                          const SizedBox(width: 12),
-                          ChoiceChip(
-                            label: const Text('Todas'),
-                            selected: _categoryId == null,
-                            onSelected: (_) =>
-                                setState(() => _categoryId = null),
-                          ),
-                          ...categories.entries.map(
-                            (entry) => Padding(
-                              padding: const EdgeInsets.only(left: 8),
-                              child: ChoiceChip(
-                                label: Text(entry.value),
-                                selected: _categoryId == entry.key,
-                                onSelected: (_) =>
-                                    setState(() => _categoryId = entry.key),
+                  ],
+                ),
+              ),
+            Expanded(
+              child: visible.isEmpty
+                  ? const Center(child: Text('No hay productos para mostrar.'))
+                  : LayoutBuilder(
+                      builder: (context, constraints) {
+                        final columns = constraints.maxWidth >= 680
+                            ? 3
+                            : constraints.maxWidth >= 420
+                            ? 2
+                            : 1;
+                        final thumbnailHeight =
+                            (120 * MediaQuery.devicePixelRatioOf(context))
+                                .ceil();
+                        return GridView.builder(
+                          padding: const EdgeInsets.fromLTRB(12, 12, 12, 84),
+                          gridDelegate:
+                              SliverGridDelegateWithFixedCrossAxisCount(
+                                crossAxisCount: columns,
+                                mainAxisSpacing: 12,
+                                crossAxisSpacing: 12,
+                                mainAxisExtent: 300,
                               ),
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
-                  Expanded(
-                    child: visible.isEmpty
-                        ? const Center(
-                            child: Text('No hay productos para mostrar.'),
-                          )
-                        : LayoutBuilder(
-                            builder: (context, constraints) {
-                              final columns = constraints.maxWidth >= 680
-                                  ? 3
-                                  : constraints.maxWidth >= 420
-                                  ? 2
-                                  : 1;
-                              final thumbnailHeight =
-                                  (120 * MediaQuery.devicePixelRatioOf(context))
-                                      .ceil();
-                              return GridView.builder(
-                                padding: const EdgeInsets.fromLTRB(
-                                  12,
-                                  12,
-                                  12,
-                                  84,
-                                ),
-                                gridDelegate:
-                                    SliverGridDelegateWithFixedCrossAxisCount(
-                                      crossAxisCount: columns,
-                                      mainAxisSpacing: 12,
-                                      crossAxisSpacing: 12,
-                                      mainAxisExtent: 300,
+                          itemCount: visible.length,
+                          itemBuilder: (context, index) {
+                            final product = visible[index];
+                            final category = product['category'];
+                            final categoryName = category is Map
+                                ? category['category']?.toString() ??
+                                      'Sin categoría'
+                                : 'Sin categoría';
+                            final image = product['imageUrl']?.toString() ?? '';
+                            final price =
+                                (product['price'] as num?)?.toDouble() ?? 0;
+                            final stock =
+                                (product['stock'] as num?)?.toInt() ?? 0;
+                            return Card(
+                              clipBehavior: Clip.antiAlias,
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  _CatalogPhoto(
+                                    url: _api.imageUrl(image),
+                                    preview: ProductApi.previewAsset(image),
+                                    cacheHeight: thumbnailHeight,
+                                  ),
+                                  Padding(
+                                    padding: const EdgeInsets.fromLTRB(
+                                      12,
+                                      8,
+                                      12,
+                                      0,
                                     ),
-                                itemCount: visible.length,
-                                itemBuilder: (context, index) {
-                                  final product = visible[index];
-                                  final category = product['category'];
-                                  final categoryName = category is Map
-                                      ? category['category']?.toString() ??
-                                            'Sin categoría'
-                                      : 'Sin categoría';
-                                  final image =
-                                      product['imageUrl']?.toString() ?? '';
-                                  final price =
-                                      (product['price'] as num?)?.toDouble() ??
-                                      0;
-                                  final stock =
-                                      (product['stock'] as num?)?.toInt() ?? 0;
-                                  return Card(
-                                    clipBehavior: Clip.antiAlias,
                                     child: Column(
                                       crossAxisAlignment:
                                           CrossAxisAlignment.start,
                                       children: [
-                                        _CatalogPhoto(
-                                          url: _api.imageUrl(image),
-                                          preview: ProductApi.previewAsset(
-                                            image,
-                                          ),
-                                          cacheHeight: thumbnailHeight,
+                                        Text(
+                                          product['name']?.toString() ??
+                                              'Sin nombre',
+                                          maxLines: 1,
+                                          overflow: TextOverflow.ellipsis,
+                                          style: Theme.of(context)
+                                              .textTheme
+                                              .titleMedium,
                                         ),
-                                        Padding(
-                                          padding: const EdgeInsets.fromLTRB(
-                                            12,
-                                            8,
-                                            12,
-                                            0,
-                                          ),
-                                          child: Column(
-                                            crossAxisAlignment:
-                                                CrossAxisAlignment.start,
-                                            children: [
-                                              Text(
-                                                product['name']?.toString() ??
-                                                    'Sin nombre',
-                                                maxLines: 1,
-                                                overflow: TextOverflow.ellipsis,
-                                                style: Theme.of(context)
-                                                    .textTheme
-                                                    .titleMedium,
-                                              ),
-                                              Text(
-                                                categoryName,
-                                                maxLines: 1,
-                                                overflow: TextOverflow.ellipsis,
-                                              ),
-                                              Text(
-                                                '\$${price.toStringAsFixed(2)}',
-                                              ),
-                                              Text(
-                                                stock < 50
-                                                    ? 'Poco stock: $stock'
-                                                    : 'Stock: $stock',
-                                                style: TextStyle(
-                                                  color: stock < 50
-                                                      ? Colors.deepOrange
-                                                      : null,
-                                                ),
-                                              ),
-                                            ],
-                                          ),
+                                        Text(
+                                          categoryName,
+                                          maxLines: 1,
+                                          overflow: TextOverflow.ellipsis,
                                         ),
-                                        const Spacer(),
-                                        Row(
-                                          mainAxisAlignment:
-                                              MainAxisAlignment.end,
-                                          children: [
-                                            IconButton(
-                                              tooltip: 'Editar',
-                                              onPressed: () => _openForm(
-                                                categories,
-                                                product,
-                                              ),
-                                              icon: const Icon(Icons.edit),
-                                            ),
-                                            IconButton(
-                                              tooltip: 'Eliminar',
-                                              onPressed: () => _delete(product),
-                                              icon: const Icon(
-                                                Icons.delete_outline,
-                                              ),
-                                            ),
-                                          ],
+                                        Text('\$${price.toStringAsFixed(2)}'),
+                                        Text(
+                                          stock < 50
+                                              ? 'Poco stock: $stock'
+                                              : 'Stock: $stock',
+                                          style: TextStyle(
+                                            color: stock < 50
+                                                ? Colors.deepOrange
+                                                : null,
+                                          ),
                                         ),
                                       ],
                                     ),
-                                  );
-                                },
-                              );
-                            },
-                          ),
-                  ),
-                ],
-              ),
-              Positioned(
-                right: 16,
-                bottom: 16,
-                child: FloatingActionButton.extended(
-                  onPressed: () => _openForm(categories),
-                  icon: const Icon(Icons.add),
-                  label: const Text('Agregar'),
-                ),
-              ),
-            ],
-          );
-        },
-      ),
+                                  ),
+                                  const Spacer(),
+                                  Row(
+                                    mainAxisAlignment: MainAxisAlignment.end,
+                                    children: [
+                                      IconButton(
+                                        tooltip: 'Editar',
+                                        onPressed: canEdit
+                                            ? () =>
+                                                  _openForm(categories, product)
+                                            : null,
+                                        icon: const Icon(Icons.edit),
+                                      ),
+                                      IconButton(
+                                        tooltip: 'Eliminar',
+                                        onPressed: canEdit
+                                            ? () => _delete(product)
+                                            : null,
+                                        icon: const Icon(Icons.delete_outline),
+                                      ),
+                                    ],
+                                  ),
+                                ],
+                              ),
+                            );
+                          },
+                        );
+                      },
+                    ),
+            ),
+          ],
+        ),
+        Positioned(
+          right: 16,
+          bottom: 16,
+          child: FloatingActionButton.extended(
+            onPressed: canEdit ? () => _openForm(categories) : null,
+            icon: const Icon(Icons.add),
+            label: const Text('Agregar'),
+          ),
+        ),
+      ],
     );
   }
 
@@ -580,6 +643,70 @@ class _CatalogContents {
             (categoryId == null || products[i]['categoryId'] == categoryId))
           products[i],
     ];
+  }
+}
+
+class _CatalogPreview extends StatelessWidget {
+  const _CatalogPreview({
+    required this.controller,
+    required this.query,
+    required this.onChanged,
+  });
+
+  final TextEditingController controller;
+  final String query;
+  final ValueChanged<String> onChanged;
+
+  @override
+  Widget build(BuildContext context) {
+    final photos = ProductApi.samplePhotos.entries
+        .where((item) => _searchTerm(item.value).contains(query))
+        .toList();
+    return Column(
+      children: [
+        const LinearProgressIndicator(),
+        const ListTile(
+          title: Text('Vista previa de productos'),
+          subtitle: Text(
+            'Al conectar se mostrarán los precios y las existencias actuales.',
+          ),
+        ),
+        Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 12),
+          child: TextField(
+            controller: controller,
+            onChanged: onChanged,
+            decoration: const InputDecoration(
+              labelText: 'Buscar productos',
+              prefixIcon: Icon(Icons.search),
+              border: OutlineInputBorder(),
+            ),
+          ),
+        ),
+        Expanded(
+          child: photos.isEmpty
+              ? const Center(
+                  child: Text('Sin coincidencias en la vista previa.'),
+                )
+              : ListView.builder(
+                  itemCount: photos.length,
+                  itemBuilder: (_, index) {
+                    final photo = photos[index];
+                    return ListTile(
+                      leading: Image.asset(
+                        'assets/catalog-demo/${photo.key}',
+                        width: 64,
+                        height: 48,
+                        cacheWidth: 160,
+                        fit: BoxFit.contain,
+                      ),
+                      title: Text(photo.value),
+                    );
+                  },
+                ),
+        ),
+      ],
+    );
   }
 }
 

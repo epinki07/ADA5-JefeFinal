@@ -1,7 +1,13 @@
 import 'package:material_ui/material_ui.dart';
+
+import 'dart:async';
+
+import 'package:firebase_auth/firebase_auth.dart';
 import 'package:firebase_core/firebase_core.dart';
 
 import 'app.dart';
+import 'product_api.dart';
+import 'startup_trace.dart';
 
 const _apiKey = String.fromEnvironment('FIREBASE_API_KEY');
 const _appId = String.fromEnvironment('FIREBASE_APP_ID');
@@ -12,7 +18,8 @@ const _iosBundleId = String.fromEnvironment('FIREBASE_IOS_BUNDLE_ID');
 const _googleIosClient = String.fromEnvironment('GOOGLE_IOS_CLIENT_ID');
 
 Future<void> main() async {
-  WidgetsFlutterBinding.ensureInitialized();
+  StartupTrace.start();
+  final binding = WidgetsFlutterBinding.ensureInitialized();
   if ([_apiKey, _appId, _senderId, _projectId].any((value) => value.isEmpty)) {
     runApp(
       const MaterialApp(
@@ -36,5 +43,15 @@ Future<void> main() async {
       iosClientId: _googleIosClient == '' ? null : _googleIosClient,
     ),
   );
-  runApp(const MainApp());
+  final user = await FirebaseAuth.instance.authStateChanges().first;
+  if (user == null) unawaited(ProductApi().wakeHostedService());
+  StartupTrace.mark(user == null ? 'login route' : 'restored session');
+  runApp(MainApp(userId: user?.uid));
+  if (StartupTrace.enabled) {
+    unawaited(
+      binding.waitUntilFirstFrameRasterized.then(
+        (_) => StartupTrace.mark('first rasterized frame'),
+      ),
+    );
+  }
 }
