@@ -1,7 +1,10 @@
 import 'dart:async';
 import 'dart:collection';
+import 'dart:convert';
 
-import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:login_river_animation/product_api.dart';
 import 'package:login_river_animation/screens/products_screen.dart';
@@ -113,6 +116,64 @@ void main() {
     await tester.pumpAndSettle();
     expect(api.calls, 2);
     expect(find.text('Manzana'), findsOneWidget);
+  });
+
+  testWidgets('voice recognition works after reopening the catalog', (
+    tester,
+  ) async {
+    const channel = MethodChannel('plugin.csdcorp.com/speech_to_text');
+    final messenger = tester.binding.defaultBinaryMessenger;
+    final locales = <String?>[];
+    messenger.setMockMethodCallHandler(channel, (call) async {
+      switch (call.method) {
+        case 'initialize':
+          return true;
+        case 'locales':
+          return ['en_US:English', 'es_MX:Español'];
+        case 'listen':
+          locales.add((call.arguments as Map)['localeId'] as String?);
+          return true;
+        case 'cancel':
+          return null;
+        default:
+          throw StateError('Unexpected speech call: ${call.method}');
+      }
+    });
+    addTearDown(() => messenger.setMockMethodCallHandler(channel, null));
+
+    Future<void> nativeEvent(String method, String value) async {
+      await messenger.handlePlatformMessage(
+        channel.name,
+        channel.codec.encodeMethodCall(MethodCall(method, value)),
+        (_) {},
+      );
+      await tester.pump();
+    }
+
+    for (var visit = 0; visit < 2; visit++) {
+      final api = FakeCatalogApi()..results.add(() async => sampleProducts);
+      await tester.pumpWidget(MaterialApp(home: ProductsScreen(api: api)));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byTooltip('Buscar por voz'));
+      await tester.pump();
+      await nativeEvent('notifyStatus', 'listening');
+      expect(find.byTooltip('Detener búsqueda por voz'), findsOneWidget);
+      await nativeEvent(
+        'textRecognition',
+        jsonEncode({
+          'alternates': [
+            {'recognizedWords': 'Leche.', 'confidence': 0.97},
+          ],
+          'resultType': 2,
+        }),
+      );
+      expect(find.text('Leche'), findsNWidgets(2));
+      expect(find.text('Manzana'), findsNothing);
+      await nativeEvent('notifyStatus', 'notListening');
+      expect(find.byTooltip('Buscar por voz'), findsOneWidget);
+      await tester.pumpWidget(const SizedBox());
+    }
+    expect(locales, ['es_MX', 'es_MX']);
   });
 
   testWidgets('refresh keeps the current catalog and combines repeated taps', (

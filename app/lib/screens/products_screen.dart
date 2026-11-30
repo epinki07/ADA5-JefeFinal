@@ -1,5 +1,6 @@
 import 'package:firebase_auth/firebase_auth.dart';
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
+import 'package:speech_to_text/speech_recognition_error.dart';
 import 'package:speech_to_text/speech_to_text.dart';
 
 import '../product_api.dart';
@@ -30,7 +31,6 @@ class _ProductsScreenState extends State<ProductsScreen> {
   String _query = '';
   int? _categoryId;
   bool _fetchingProducts = false;
-  bool _speechReady = false;
   bool _startingSpeech = false;
   String? _speechLocale;
   bool _listening = false;
@@ -80,6 +80,28 @@ class _ProductsScreenState extends State<ProductsScreen> {
     if (mounted && saleRecorded) _retry(afterWrite: true);
   }
 
+  void _speechStatusChanged(String status) {
+    if (mounted) setState(() => _listening = _speech.isListening);
+  }
+
+  void _speechError(SpeechRecognitionError error) {
+    if (!mounted) return;
+    setState(() => _listening = false);
+    final silence = {
+      'error_no_match',
+      'error_speech_timeout',
+    }.contains(error.errorMsg);
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text(
+          silence
+              ? 'No se entendió el producto. Pulsa el micrófono e intenta otra vez.'
+              : 'Revisa el permiso del micrófono y el servicio de voz.',
+        ),
+      ),
+    );
+  }
+
   Future<void> _toggleSpeech() async {
     if (_startingSpeech) return;
     if (_listening) {
@@ -89,41 +111,19 @@ class _ProductsScreenState extends State<ProductsScreen> {
     }
     setState(() => _startingSpeech = true);
     try {
-      if (!_speechReady) {
-        _speechReady = await _speech.initialize(
-          onStatus: (_) {
-            if (mounted) setState(() => _listening = _speech.isListening);
-          },
-          onError: (error) {
-            if (!mounted) return;
-            setState(() => _listening = false);
-            final silence = {
-              'error_no_match',
-              'error_speech_timeout',
-            }.contains(error.errorMsg);
-            ScaffoldMessenger.of(context).showSnackBar(
-              SnackBar(
-                content: Text(
-                  silence
-                      ? 'No se entendió el producto. Pulsa el micrófono e intenta otra vez.'
-                      : 'Revisa el permiso del micrófono y el servicio de voz.',
-                ),
-              ),
-            );
-          },
+      final ready = await _speech.initialize();
+      if (!mounted) return;
+      if (!ready) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text('El reconocimiento de voz no está disponible.'),
+          ),
         );
-      }
-      if (!_speechReady) {
-        if (mounted) {
-          ScaffoldMessenger.of(context).showSnackBar(
-            const SnackBar(
-              content: Text('El reconocimiento de voz no está disponible.'),
-            ),
-          );
-        }
         return;
       }
-      if (!mounted) return;
+      // The recognizer survives sign-out. Bind it to the current catalog.
+      _speech.statusListener = _speechStatusChanged;
+      _speech.errorListener = _speechError;
       if (_speechLocale == null) {
         final supported = await _speech.locales();
         final spanish = supported
@@ -140,8 +140,11 @@ class _ProductsScreenState extends State<ProductsScreen> {
         listenOptions: SpeechListenOptions(localeId: _speechLocale),
         onResult: (result) {
           if (!mounted) return;
-          _searchController.text = result.recognizedWords;
-          _updateQuery(result.recognizedWords);
+          final words = result.recognizedWords
+              .replaceFirst(RegExp(r'[.,;:!?…]+\s*$'), '')
+              .trim();
+          _searchController.text = words;
+          _updateQuery(words);
         },
       );
       if (mounted) setState(() => _listening = _speech.isListening);
@@ -532,7 +535,11 @@ class _ProductsScreenState extends State<ProductsScreen> {
 
   @override
   void dispose() {
-    _speech.cancel();
+    if (_speech.statusListener == _speechStatusChanged) {
+      _speech.statusListener = null;
+      _speech.errorListener = null;
+      _speech.cancel();
+    }
     _searchController.dispose();
     super.dispose();
   }

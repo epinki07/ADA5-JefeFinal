@@ -24,7 +24,7 @@ The root `render.yaml` creates a Free Docker web service with managed HTTPS. Sup
 2. In the Supabase **Connect** panel choose **Session pooler**. Use the displayed host, port, and user from that panel. In Render, add a new Blueprint linked to the repository. Enter database credentials in Render's environment settings and the Firebase user's UID as `ADA5_OPERATOR_UIDS`. [Supabase connection options](https://supabase.com/docs/guides/database/connecting-to-postgres)
 3. Add the downloaded CA certificate as a Render secret file named `supabase-ca.crt`. Set `DB_URL` to `jdbc:postgresql://<session-pooler-host>:5432/postgres?currentSchema=ada5&sslmode=verify-full&sslrootcert=/etc/secrets/supabase-ca.crt`. Spring Boot creates the tables in `ada5` when the service starts. [Render secret files](https://render.com/docs/docker-secrets)
 4. Apply `backend/sql/seed-postgres.sql` with `psql` and `PGOPTIONS='-c search_path=ada5'` or prepend `set search_path to ada5;` when running the file contents in the Supabase SQL Editor. Use the photo bucket for the public image URLs. Check `GET /healthz` and verify a sale on the deployed HTTPS address.
-5. Add `--dart-define=ADA5_REQUEST_TIMEOUT_SECONDS=90` to the mobile build when targeting the Free service to allow for a cold start.
+5. Add `--dart-define=ADA5_REQUEST_TIMEOUT_SECONDS=180` to the mobile build when targeting the Free service to allow for a cold start. The November 30 health check took 151 seconds.
 
 ## Cloudflare Containers
 

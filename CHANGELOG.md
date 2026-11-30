@@ -1,5 +1,11 @@
 # Change log
 
+## 2026-11-30 — Final mobile checks
+
+- Migrated the Flutter screens and widget tests to the official Material UI package. Strict analysis passes on the installed SDK.
+- Reconnected speech callbacks when a user returns to the catalog after sign-out. A regression test exercises two catalog visits, Mexican Spanish selection and a punctuated recognition result.
+- The owner confirmed successful Google sign-in on the iPhone. The latest PostgreSQL, image, receipt and on-device checks are recorded in [the delivery log](docs/phase-logs/14-delivery-verification.md).
+
 ## 2026-11-29 — Mobile rubric verification
 
 - Restore the visible Rive celebration on successful password or Google authentication. Android now builds with the installed Flutter SDK's minimum supported Android Gradle Plugin.
