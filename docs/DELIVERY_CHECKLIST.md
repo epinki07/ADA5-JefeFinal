@@ -1,6 +1,6 @@
 # ADA 5 delivery checklist
 
-Prepared November 23, 2026. This file separates local verification from evidence that still needs a configured mobile device and external accounts. Do not submit unchecked items as completed.
+Current delivery evidence through November 30, 2026. See the [dated verification log](phase-logs/14-delivery-verification.md) for the commands, results and open items.
 
 ## Hito 1 — due November 24
 
@@ -20,14 +20,14 @@ Prepared November 23, 2026. This file separates local verification from evidence
 
 | Evidence | Status | Capture or action |
 | --- | --- | --- |
-| Public Supabase `productos` bucket and product images | Supabase and PostgreSQL verified | The ten public WebP images match the files returned by the URLs kept in PostgreSQL. The bucket capture is ready. Record the refreshed catalog on the final mobile device. |
-| Image, category, price, stock cards; search/filter | Android and PostgreSQL verified | Ten bundled images loaded through the API. Android displayed the cards, filtered by name and category, and kept the existing image fallback. |
+| Public Supabase `productos` bucket and product images | Verified | The bucket capture is in the final package. All ten public WebPs downloaded and matched the originals on November 30. |
+| Image, category, price, stock cards and search/filter | Verified on Android | The mobile video shows the photos, the Bolillo search and the Panaderia filter. |
 | Product GET, POST, PUT, DELETE and Retry | Android and PostgreSQL verified | Created, edited, and deleted a temporary product with API readbacks. Airplane mode triggered the friendly error; Retry recovered the catalog after reconnection. |
-| Profile and Google Sign-In | Profile and Android account chooser verified | Android displayed the live Firebase email and UID. The signed iPhone build includes the Google iOS client and callback scheme. Google sign-in kept loading on the iPhone, and a completed mobile Google session remains pending. |
-| Assistant, voice search, extra animation | Local tests only | Demonstrate with a real provider key kept on the server, microphone permission and recognized product name, and visible animation. Claim optional points only after this evidence exists. |
+| Profile and Google Sign-In | Android profile recorded. Google confirmed on iPhone. | The owner signed in with Google on the physical iPhone. The video shows the demo account profile on Android. |
+| Assistant, voice search and extra animation | Recorded on Android | The final video shows the native Spanish recognition of “Bolillo”, its matching product card, both catalog-backed answers and the Lottie loading animation. The microphone input was a recorded sample. |
 | Sales and internal receipt | Android and PostgreSQL verified | Recorded `V-00001` for MXN 29.00, confirmed stock deductions, and reopened the receipt from the history. |
-| Four later commits across three later days | In progress | The first local Hito 2 commit is `6b99c40`, dated November 25 in Mérida. Check the qualifying dates and publish the remaining work before delivery. |
-| Final video, repository, bucket, Teams, review | Local Android demo recorded | Public source and local Android video are available. Hosted image and Google sign-in evidence, Teams submission, and the in-person review remain pending. |
+| Four later commits across three later days | Verified on public main | The five implementation commits through `cba7538` are dated November 25, 29 and 30. The full history covers six separate dates in Mérida. |
+| Final video, repository, bucket, Teams, review | Evidence prepared | The Teams package contains a 2:12 Android video, bucket PNG and both repository links. Teams submission and the December 2 in-person review are open. |
 
 ## Local verification snapshot
 

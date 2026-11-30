@@ -2,7 +2,7 @@
 
 A Flutter point-of-sale app and Spring Boot API for the ADA5 integrative assignment. The app uses the product catalog to register sales in PostgreSQL, deduct stock, and display each internal receipt and the sales history.
 
-The [Android demo release](https://github.com/epinki07/ADA5-JefeFinal/releases/tag/demo-android-v0.2.0) includes a video, the emulator APK, the Spring Boot JAR, and the evidence package.
+The [November 30 handoff](docs/HANDOFF.md) lists the Hito 2 evidence, checks and outstanding device verification. The earlier [Android demo release](https://github.com/epinki07/ADA5-JefeFinal/releases/tag/demo-android-v0.2.0) includes a video, the emulator APK, the Spring Boot JAR, and the evidence package.
 
 ## Layout
 
@@ -11,7 +11,7 @@ The [Android demo release](https://github.com/epinki07/ADA5-JefeFinal/releases/t
 - `docs/`: source inventory, [phase plan](docs/PHASE_PLAN.md), phase logs, rubric trace, and decisions.
 - [Delivery checklist](docs/DELIVERY_CHECKLIST.md): evidence, Git dates, external setup, and Teams draft.
 - [Deployment guide](docs/DEPLOYMENT.md) for the protected API, Cloudflare, and iOS builds.
-- [Handoff notes](docs/HANDOFF.md) for the verified demo and remaining iOS and hosting work.
+- [Handoff notes](docs/HANDOFF.md) for mobile delivery, current verification and remaining actions.
 - `CHANGELOG.md`: English record of each integration change.
 
 ## Current implementation

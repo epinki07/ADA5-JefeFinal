@@ -128,3 +128,7 @@ Build the ADA5 Flutter mobile project with Firebase, Spring Boot, PostgreSQL, Su
 
 ## November 29 rubric audit
 Official requirements checked against both milestones. July 14 market seed confirms the original theme. Recorded a real local LLM answering both example questions from fresh PostgreSQL on Android and checked the distinct LottieFiles animation. See phase 13. Do not mark personal Google sign-in, future commit days, or submission as completed without evidence.
+
+## November 30 — Hito 2 delivery
+
+The current handoff is `docs/HANDOFF.md`, and the chronological verification record is `docs/phase-logs/14-delivery-verification.md`. The owner confirmed Google sign-in on the physical iPhone. Commit `cba7538` is on public main. The implementation commits alone span November 25, 29 and 30. Strict analysis, 17 Flutter tests, 20 Spring Boot tests, the Docker/PostgreSQL CI job and the iOS Simulator job passed. The signed Profile app installed and launched on the iPhone. Temporary hosted-reader checks passed and the account was deleted. Android recorded full CRUD, reconnection and the saved receipt. The Hito 2 files and Spanish delivery notes are under `../Entrega_Hito2/`. Android transcribed an actual Spanish WAV microphone input to “bolillo” and filtered to one product. The final video includes this check. Record future hosted iPhone operator sale, Teams submission or in-person review evidence in phase 14.

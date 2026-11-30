@@ -4,6 +4,7 @@
 
 - Migrated the Flutter screens and widget tests to the official Material UI package. Strict analysis passes on the installed SDK.
 - Reconnected speech callbacks when a user returns to the catalog after sign-out. A regression test exercises two catalog visits, Mexican Spanish selection and a punctuated recognition result.
+- Recorded the Spanish voice search for Bolillo on Android, assembled the 2:12 Teams video and verified its ZIP. GitHub Actions passed the API and iOS jobs.
 - The owner confirmed successful Google sign-in on the iPhone. The latest PostgreSQL, image, receipt and on-device checks are recorded in [the delivery log](docs/phase-logs/14-delivery-verification.md).
 
 ## 2026-11-29 — Mobile rubric verification

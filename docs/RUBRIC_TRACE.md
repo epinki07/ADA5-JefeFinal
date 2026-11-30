@@ -26,15 +26,15 @@ Statuses: **Present**, **Partial**, **Missing**, **Decision needed**. These desc
 | Product GET, POST, PUT, DELETE from Flutter | Present | Android created a temporary product, edited stock from 6 to 8, and deleted it. API readbacks checked PostgreSQL state after each mobile action. |
 | Friendly network error with Retry | Present | Android showed the friendly error in airplane mode and restored the catalog after reconnecting and tapping Retry. |
 | Settings screen with user profile and sign-out | Present | Android displayed the emulator account email, avatar, UID and creation date; sign-out was verified in the Hito 1 flow. |
-| Google Sign-In on a mobile device | Partial | Android opened the Google account chooser. The signed iPhone build carries the iOS OAuth client and matching callback scheme, but Google sign-in kept loading on the device. Completing sign-in and returning to the catalog remain open. |
-| Mobile video, bucket evidence, four more commits across three later days | Partial | Supabase dashboard capture is ready. The earlier Android walkthrough used the bundled photos. The final mobile video and later commit dates remain open. |
+| Google Sign-In on a mobile device | Present | The owner confirmed a successful Google login on the physical iPhone 14 Pro on November 30. The Android video demonstrates the email sign-in path. |
+| Mobile video, bucket evidence, four more commits across three later days | Present | The Hito 2 folder contains the 2:12 Android video and the public bucket screenshot. Public history through `cba7538` contains five Hito 2 commits on November 25, 29 and 30 in Mérida. Teams and the December 2 review are tracked separately. |
 
 ## Optional extra credit — up to 11 points
 
 | Requirement | Points | Status |
 | --- | ---: | --- |
 | Catalog-aware shopping assistant | 6 | Present: Android called Spring Boot backed by PostgreSQL and the local Gemma inference API. The two recorded questions returned Bolillo at MXN 7 and three in-stock products below MXN 500. |
-| Voice search or visual scanner | 3 | Partial: voice search is wired to catalog search and statically analyzed; mobile microphone verification remains. |
+| Voice search or visual scanner | 3 | Present. The final Android APK used the system Spanish recognizer to transcribe a recording of “Bolillo” through the emulator microphone. The catalog displayed only Bolillo at MXN 7 with 65 in stock. The video includes the sample and the result. |
 | Additional Rive or Lottie animation | 2 | Present: the Android recording shows a LottieFiles loading animation before the assistant replies. The asset is bundled, attributed and covered by the composition test. Reduced motion shows a static icon. |
 
 ## Acceptance rule
